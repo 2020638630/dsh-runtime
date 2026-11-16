@@ -4,12 +4,15 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 
-test('rc.4 proxy routes Node fetch through the overridden undici and restores direct routing', async () => {
+test('installed proxy routes Node fetch and restores direct routing', async () => {
   const root = createRequire(import.meta.url)
   const subprocess = createRequire(root.resolve('@deepseek-ai/dsh-subprocess/package.json'))
   const proxyPath = subprocess.resolve('@deepseek-ai/dsh-http-proxy')
   const proxyRequire = createRequire(proxyPath)
-  assert.equal(proxyRequire('undici/package.json').version, '8.12.2')
+  const hostVersion = root('@deepseek-ai/dsh-subprocess/package.json').version
+  // rc.4's repository override is intentionally not applied to official rc.1/rc.3 graphs.
+  const expected = hostVersion === '0.2.1-rc.4' ? '8.12.2' : '8.11.2'
+  assert.equal(proxyRequire('undici/package.json').version, expected)
   const { getGlobalDispatcher } = proxyRequire('undici')
   const { installProxyFromEnvironment, proxyRouteFor } = await import(pathToFileURL(proxyPath).href)
   const seen = []

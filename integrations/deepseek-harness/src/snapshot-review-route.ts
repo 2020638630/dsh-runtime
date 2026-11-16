@@ -1,3 +1,5 @@
+import { ownsExternalChild } from './catalog-ownership.ts'
+import { startRuntimeActivation } from './activation.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, open, realpath, rename, writeFile } from 'node:fs/promises'
 import { join, relative, isAbsolute, sep } from 'node:path'
@@ -192,9 +194,9 @@ export async function mountSnapshotReview(ctx: Context, config: ReviewerConfig, 
     grants.set(token, grant)
     let result: ReviewResult = { reviewId: claim.reviewId, status: 'failed' }
     try {
-      const activation = await ctx.subagents.startActivation({
+      const activation = await startRuntimeActivation(ctx.subagents, {
         provider: PROVIDER, label: 'DSH Runtime 追加只读复核',
-        request: { parent, prompt: [{ type: 'text', text: token }] }, signal, delivery: 'caller',
+        parent, prompt: [{ type: 'text', text: token }], signal, delivery: 'caller',
       })
       const interrupt = () => { void activation.dispose().catch(() => undefined) }
       signal.addEventListener('abort', interrupt, { once: true })
@@ -251,8 +253,7 @@ export async function mountSnapshotReview(ctx: Context, config: ReviewerConfig, 
         || (!input && [...url.searchParams].length !== 2)) return response({ status: 'invalid' }, 400)
       try {
         const parentLog = await ctx.sessionQuery.readSession(sessionId as SessionId)
-        if (!parentLog.events.some(event => event.type === 'subagent/catalog'
-          && event.data.version === 2 && event.data.childId === childId)) {
+        if (!ownsExternalChild(parentLog, sessionId, childId)) {
           return response({ status: 'denied' }, 404)
         }
         const sourceRunId = `dsh-runtime-${childId}`

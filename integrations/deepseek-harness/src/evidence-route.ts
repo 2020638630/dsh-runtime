@@ -1,3 +1,4 @@
+import { ownsExternalChild } from './catalog-ownership.ts'
 import { publicPreviews } from './runtime/public-preview.ts'
 /** Authenticated Web read of one parent-owned external Runtime run. */
 
@@ -37,9 +38,7 @@ export function registerRuntimeEvidenceRoute(ctx: Context, evidenceRoot: string)
       }
       try {
         const parent = await ctx.sessionQuery.readSession(parentId as SessionId)
-        const owned = parent.events.some(event => event.type === 'subagent/catalog'
-          && event.data.version === 2
-          && event.data.childId === childId)
+        const owned = ownsExternalChild(parent, parentId, childId)
         if (!owned) return new Response('Runtime evidence not found for this Session.', { status: 404 })
         if (query.get('view') === 'public-preview') {
           if ([...query].length !== 3 || new Set(query.keys()).size !== 3

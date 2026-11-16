@@ -1,3 +1,4 @@
+import { FiberState } from '@deepseek-ai/cordis'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
@@ -92,16 +93,17 @@ test('actual manager settlement notice carries Host facts, source role, original
     coverage: 'bounded_snapshot', attribution: 'not_established_shared_workspace' }
   const original: SubagentResult = { output: [{ type: 'text', text: task.result! }], stopReason: 'error', diagnostic: 'safe diagnostic' }
   const result = withSettlementFacts(original, task, facts)
-  const parent = { id: 'parent', status: 'idle' }
+  const parent = { id: 'parent', status: 'idle', ctx: { fiber: { state: FiberState.ACTIVE } } }
   let delivered: { content: { type: string; text: string }[]; source: Record<string, unknown> } | undefined
   let lane: string | undefined
   const receiver = { ctx: { agents: { get: () => parent }, logger: { warn: (message: string) => { throw Error(message) } } },
-    closingTeardownFor: () => undefined,
+    closingTeardownFor: () => undefined, rootOf: () => parent,
     sendWaking: (target: unknown, message: typeof delivered, selectedLane: string) => {
       assert.equal(target, parent); delivered = message; lane = selectedLane
     } }
   SubagentManager.prototype.notifySettlement.call(receiver,
-    { announced: true, delivery: 'parent', parent, childId: 'child', kind: 'external' }, result)
+    { announced: true, accepted: true, ancestors: ['parent'], root: parent, path: 'agent-1',
+      delivery: 'parent', parent, childId: 'child', kind: 'external' }, result)
   assert(delivered)
   assert.equal(lane, 'queue')
   assert.equal(delivered.source.kind, 'subagent-settled')

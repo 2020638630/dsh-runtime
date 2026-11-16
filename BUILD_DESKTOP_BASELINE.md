@@ -107,3 +107,36 @@ Record exact selections, failures, skips, platform and toolchain. Do not describ
 synthetic protocol tests as real Worker/Reviewer model execution. The current
 CI workflows target Windows; Fish/Linux and a fresh cloud dependency installation
 need their own recorded verification.
+
+## Explicit rc.3 cloud candidate
+
+The default above remains rc.1. An isolated source copy with actual rc.3 plugin
+imports installed can use `--host-version 0.2.2-rc.3`; this emits the distinct
+`0.1.0-rc.37-test.11-rc3` candidate and records installed dependency versions.
+Old DSH dependencies are rejected for that target. Do not change the original
+lockfile or daily Host to prepare the candidate.
+
+Prepare a separate source copy without installed dependencies or generated
+outputs. In that copy only, pin each direct `@deepseek-ai/dsh-*` dependency to
+`0.2.2-rc.3`, Cordis to `4.1.0` and Schemastery to `3.19.0`, retaining the other
+pins. Install with `pnpm install --no-frozen-lockfile --ignore-scripts --store-dir
+"$DSH_DEPENDENCY_STORE"`, retain the generated lockfile, and use
+`--frozen-lockfile` for subsequent reproduction. Record `pnpm list --depth Infinity
+--json`; the default repository dependency graph is not an rc.3 build graph.
+
+After typechecking and compiling `tsconfig.test.json`, run
+`node --test .build/test/host-rc3.test.js` and the existing keyless suites. Run
+`test/evidence-route.test.mjs` once normally for v2 and once with
+`DSH_TEST_CATALOG_VERSION=3` for v3. Do not run concurrent compilers against the
+same output directory. Build from the separate copy's repository root:
+
+```sh
+python3 -I -S -B scripts/build_desktop_baseline.py \
+  --host-version 0.2.2-rc.3 --output "$DSH_BUILD_OUTPUT"
+```
+
+Cloud component tests and builds do not establish real Host or Windows Reviewer
+acceptance. The earlier Core package-identity startup failure remains unverified.
+Use a separate Windows environment for independent acceptance; even a fixed-output
+process probe can initialize sandbox ACL/capability state. Do not modify daily
+security settings or archive original evidence Sessions/worktrees for cleanup.

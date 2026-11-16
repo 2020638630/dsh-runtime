@@ -75,15 +75,15 @@ def runtime_inputs(repo: Path) -> list[Path]:
     return sorted(paths)
 
 
-def desktop_manifest(source: dict) -> dict:
+def desktop_manifest(source: dict, host_version: str = HOST_VERSION, version: str = VERSION) -> dict:
     manifest = json.loads(json.dumps(source))
-    manifest["version"] = VERSION
-    manifest.setdefault("engines", {})["dsh"] = HOST_VERSION
+    manifest["version"] = version
+    manifest.setdefault("engines", {})["dsh"] = host_version
     manifest["peerDependencies"] = {
-        "@deepseek-ai/dsh-brand": HOST_VERSION,
-        "@deepseek-ai/dsh-subagent": HOST_VERSION,
-        "@deepseek-ai/dsh-subprocess": HOST_VERSION,
-        "@deepseek-ai/dsh-tools": HOST_VERSION,
+        "@deepseek-ai/dsh-brand": host_version,
+        "@deepseek-ai/dsh-subagent": host_version,
+        "@deepseek-ai/dsh-subprocess": host_version,
+        "@deepseek-ai/dsh-tools": host_version,
         "@deepseek-ai/schemastery": "3.19.0",
     }
     manifest["dsh"]["client"]["inject"] = [
@@ -122,7 +122,8 @@ def reserve_output(repo: Path, output: Path) -> Path:
     return output
 
 
-def build(repo: Path, output: Path, node: str) -> dict:
+def build(repo: Path, output: Path, node: str, host_version: str = HOST_VERSION) -> dict:
+    version = VERSION if host_version == HOST_VERSION else "0.1.0-rc.37-test.11-rc3"
     repo = repo.resolve(strict=True)
     plugin = repo / "integrations/deepseek-harness"
     manifest_path = plugin / "package.json"
@@ -134,11 +135,17 @@ def build(repo: Path, output: Path, node: str) -> dict:
     typescript = json.loads(compiler_manifest.read_text(encoding="utf-8"))["version"]
     if typescript != manifest["devDependencies"]["typescript"]:
         raise BuildError("Installed TypeScript does not match package.json")
-    version = subprocess.run([node, "--version"], capture_output=True, check=True,
+    node_version = subprocess.run([node, "--version"], capture_output=True, check=True,
                              text=True, timeout=10).stdout.strip()
-    numbers = tuple(int(p) for p in version.removeprefix("v").split(".")[:3])
+    numbers = tuple(int(p) for p in node_version.removeprefix("v").split(".")[:3])
     if numbers < (24, 19, 0):
         raise BuildError("Node.js >=24.19.0 is required")
+    installed = {name: json.loads((plugin / "node_modules" / name / "package.json").read_text())["version"]
+                 for name in manifest["dependencies"]}
+    if host_version == "0.2.2-rc.3" and any(
+        installed[name] != host_version for name in installed if name.startswith("@deepseek-ai/dsh-")
+    ):
+        raise BuildError("rc.3 candidate requires actual rc.3 dependencies")
     runtime = runtime_inputs(repo)
     inputs = set(runtime + tree_files(plugin / "src", ".ts"))
     inputs.update(plugin / name for name in (
@@ -163,7 +170,7 @@ def build(repo: Path, output: Path, node: str) -> dict:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(source_bytes(repo, plugin / name))
     (lib / "client.js").write_bytes(source_bytes(repo, plugin / "src/client.js"))
-    staged_manifest = desktop_manifest(manifest)
+    staged_manifest = desktop_manifest(manifest, host_version, version)
     (stage / "package.json").write_text(
         json.dumps(staged_manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     plugin_entries = {"package/" + p.relative_to(stage).as_posix(): source_bytes(output, p)
@@ -180,8 +187,8 @@ def build(repo: Path, output: Path, node: str) -> dict:
     if any(digest(source_bytes(repo, repo / name)) != expected
            for name, expected in source_hashes.items()):
         raise BuildError("Source changed during build; partial output retained")
-    plugin_archive = output / f"dsh-runtime-harness-plugin-{VERSION}.tgz"
-    runtime_archive = output / f"dsh-runtime-source-{VERSION}.tar.gz"
+    plugin_archive = output / f"dsh-runtime-harness-plugin-{version}.tgz"
+    runtime_archive = output / f"dsh-runtime-source-{version}.tar.gz"
     executable_names = {"package/" + name.removeprefix("./")
                         for name in staged_manifest["bin"].values()}
     executable_names.add("package/scripts/cli-login.py")
@@ -189,8 +196,9 @@ def build(repo: Path, output: Path, node: str) -> dict:
     write_archive(runtime_archive, runtime_entries)
     source_json = json.dumps(source_hashes, sort_keys=True, separators=(",", ":")).encode()
     result = {
-        "schemaVersion": 1, "version": VERSION, "desktopHost": HOST_VERSION,
-        "toolchain": {"node": version, "typescript": typescript, "python": sys.version.split()[0]},
+        "schemaVersion": 1, "version": version, "desktopHost": host_version,
+        "toolchain": {"node": node_version, "typescript": typescript, "python": sys.version.split()[0]},
+        "installedDependencies": installed,
         "textPolicy": "UTF-8; CRLF normalized to LF; archive headers fixed",
         "sourceTreeSha256": digest(source_json), "sourceFiles": source_hashes,
         "plugin": {"filename": plugin_archive.name, "sha256": digest(plugin_archive.read_bytes()),
@@ -208,16 +216,17 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True,
                         help="New output directory outside the source checkout")
+    parser.add_argument("--host-version", choices=[HOST_VERSION, "0.2.2-rc.3"], default=HOST_VERSION)
     args = parser.parse_args()
     node = shutil.which("node")
     if not node:
         parser.error("Node.js is required")
     try:
-        result = build(Path(__file__).resolve().parents[1], args.output, node)
+        result = build(Path(__file__).resolve().parents[1], args.output, node, args.host_version)
     except (BuildError, OSError, ValueError, subprocess.SubprocessError):
         print("Baseline build failed; existing source/home untouched, partial output retained.", file=sys.stderr)
         return 1
-    print(json.dumps({"version": VERSION, "plugin": result["plugin"]["sha256"],
+    print(json.dumps({"version": result["version"], "plugin": result["plugin"]["sha256"],
                       "runtime": result["runtime"]["sha256"],
                       "sourceTreeSha256": result["sourceTreeSha256"]}))
     return 0

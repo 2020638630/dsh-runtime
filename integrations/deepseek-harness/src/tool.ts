@@ -1,3 +1,4 @@
+import { startRuntimeActivation } from './activation.ts'
 /** Explicit model tool selecting one of two fixed governed Runtime providers. */
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
@@ -23,10 +24,10 @@ export function createRuntimeTool(subagents: Pick<SubagentRuntime, 'startActivat
       const parent = exec.agent
       if (parent === undefined) throw new Error('dsh_runtime requires a trusted calling agent')
       exec.signal.throwIfAborted()
-      const started = await subagents.startActivation({
+      const started = await startRuntimeActivation(subagents, {
         provider: RUNTIME_PROVIDER_NAMES[args.task_kind],
         label: args.description,
-        request: { parent, prompt: [{ type: 'text', text: args.prompt }] },
+        parent, prompt: [{ type: 'text', text: args.prompt }],
         signal: exec.signal,
         delivery: 'parent',
       })

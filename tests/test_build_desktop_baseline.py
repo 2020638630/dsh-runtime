@@ -101,3 +101,15 @@ def test_linked_runtime_source_is_rejected_without_reading_its_target(tmp_path):
         pytest.skip("Creating Windows symlinks requires additional OS permission")
     with pytest.raises(builder.BuildError, match="Linked source"):
         builder.runtime_inputs(tmp_path)
+
+
+def test_rc3_manifest_is_explicit_and_does_not_change_rc1_default():
+    source = {"version": "dev", "dependencies": {"zod": "4.6.6"}, "dsh": {"client": {}}, "scripts": {}}
+    default = builder.desktop_manifest(source)
+    candidate = builder.desktop_manifest(source, "0.2.2-rc.3", "0.1.0-rc.37-test.11-rc3")
+    assert default["engines"]["dsh"] == "0.2.2-rc.1"
+    assert default["version"] == "0.1.0-rc.37-test.10"
+    assert candidate["engines"]["dsh"] == "0.2.2-rc.3"
+    assert candidate["peerDependencies"]["@deepseek-ai/dsh-subagent"] == "0.2.2-rc.3"
+    assert candidate["dependencies"] == default["dependencies"] == {"zod": "4.6.6"}
+    assert source["version"] == "dev"

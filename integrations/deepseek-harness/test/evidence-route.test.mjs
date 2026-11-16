@@ -17,6 +17,8 @@ import { activityHistories, resolveActivityEvidenceRoot } from '../.build/src/ru
 const childId = '11111111-2222-3333-4444-555555555555'
 const runId = `dsh-runtime-${childId}`
 const workspaceId = 'session-22222222-3333-4444-5555-666666666666'
+const catalogVersion = Number(process.env.DSH_TEST_CATALOG_VERSION ?? 2)
+const catalogFields = catalogVersion === 3 ? { version: 3, name: 'agent-1' } : { version: 2 }
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 
 test('activity reads reuse parent ownership, strict cursors and no-store without starting a task', async t => {
@@ -26,8 +28,8 @@ test('activity reads reuse parent ownership, strict cursors and no-store without
   let starts = 0
   const ctx = {
     connection: { fetch: { register(route) { handle = route.fetch; return async () => {} } } },
-    sessionQuery: { readSession: async id => ({ events: id === workspaceId
-      ? [{ type: 'subagent/catalog', data: { version: 2, childId } }] : [] }) },
+    sessionQuery: { readSession: async id => ({ session: { id }, inheritedEventCount: 0, events: id === workspaceId
+      ? [{ type: 'subagent/catalog', seq: 0, data: { ...catalogFields, mode: 'external', childCreatedAt: 0, childId } }] : [] }) },
     subagents: { start: () => { starts++; throw Error('Read must not start') } },
     logger: { warn: () => {} },
   }
@@ -90,8 +92,8 @@ test('activity lookup uses the registration resolver without merging roots, runs
     let handle
     const ctx = {
       connection: { fetch: { register(value) { handle = value.fetch; return async () => {} } } },
-      sessionQuery: { readSession: async id => ({ events: id === 'not-owned' ? [] : [childId, otherChild]
-        .map(childId => ({ type: 'subagent/catalog', data: { version: 2, childId } })) }) },
+      sessionQuery: { readSession: async id => ({ session: { id }, inheritedEventCount: 0, events: id === 'not-owned' ? [] : [childId, otherChild]
+        .map(childId => ({ type: 'subagent/catalog', seq: 0, data: { ...catalogFields, mode: 'external', childCreatedAt: 0, childId } })) }) },
       logger: { warn: () => {} },
     }
     t.after(registerRuntimeEvidenceRoute(ctx, evidenceRoot))
@@ -164,14 +166,16 @@ test('review preview verifies ownership, saved patch bytes, and drift within one
       else review = route.fetch
       return async () => {}
     } } },
-    sessionQuery: { readSession: async id => ({ session: { cwd: workspace },
-      events: id === workspaceId ? [{ type: 'subagent/catalog', data: { version: 2, childId } }] : [] }) },
+    sessionQuery: { readSession: async id => ({ session: { id, cwd: workspace }, inheritedEventCount: 0,
+      events: id === workspaceId ? [{ type: 'subagent/catalog', seq: 0, data: { ...catalogFields, mode: 'external', childCreatedAt: 0, childId } }] : [] }) },
     logger: { warn: () => {} },
     get: key => key === 'agents' ? { get: id => id === workspaceId ? parent : undefined } : undefined,
     subagents: {
       registerProvider(value) { provider = value; return () => {} },
       async startActivation(spec) {
         assert.equal(spec.request.parent, parent)
+        assert.equal(spec.parent, parent)
+        assert.equal(spec.prompt, spec.request.prompt)
         assert.equal(spec.delivery, 'caller')
         const child = await provider.start({ ...spec.request, signal: spec.signal, cwd: workspace })
         return { result: child.result, dispose: child.dispose }
@@ -305,8 +309,8 @@ test('parent ownership gates a verified historical copy and rejects a damaged re
   let handler
   const warnings = []
   const ctx = { connection: { fetch: { register: spec => { handler = spec.fetch; return async () => {} } } },
-    sessionQuery: { readSession: async () => ({ events: [{ type: 'subagent/catalog',
-      data: { version: 2, childId } }] }) }, logger: { warn: msg => warnings.push(msg) } }
+    sessionQuery: { readSession: async id => ({ session: { id }, inheritedEventCount: 0, events: [{ type: 'subagent/catalog', seq: 0,
+      data: { ...catalogFields, mode: 'external', childCreatedAt: 0, childId } }] }) }, logger: { warn: msg => warnings.push(msg) } }
   registerRuntimeEvidenceRoute(ctx, evidenceRoot)
   const url = `http://localhost/api/dsh-runtime.evidence?sessionId=${workspaceId}&childId=${childId}`
   const response = await handler(new Request(url))
@@ -350,8 +354,8 @@ test('live progress shows the active phase and only safe recent activity to the 
   let handler
   const ctx = {
     connection: { fetch: { register: spec => { handler = spec.fetch; return async () => {} } } },
-    sessionQuery: { readSession: async id => ({ events: id === workspaceId
-      ? [{ type: 'subagent/catalog', data: { version: 2, childId } }] : [] }) },
+    sessionQuery: { readSession: async id => ({ session: { id }, inheritedEventCount: 0, events: id === workspaceId
+      ? [{ type: 'subagent/catalog', seq: 0, data: { ...catalogFields, mode: 'external', childCreatedAt: 0, childId } }] : [] }) },
     logger: { warn: () => {} },
   }
   registerRuntimeEvidenceRoute(ctx, base)
@@ -392,7 +396,7 @@ test('C1 public preview route enforces ownership, strict coordinates and root/ru
   let handler
   const ctx = {
     connection: { fetch: { register(route) { handler = route.fetch; return async () => {} } } },
-    sessionQuery: { readSession: async id => ({ events: id === 'not-owner' ? [] : [childId, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'].map(ownedId => ({ type: 'subagent/catalog', data: { version: 2, childId: ownedId } })) }) },
+    sessionQuery: { readSession: async id => ({ session: { id }, inheritedEventCount: 0, events: id === 'not-owner' ? [] : [childId, 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'].map(ownedId => ({ type: 'subagent/catalog', seq: 0, data: { ...catalogFields, mode: 'external', childCreatedAt: 0, childId: ownedId } })) }) },
     logger: { warn: () => {} },
   }
   const release = registerRuntimeEvidenceRoute(ctx, root); t.after(release)
@@ -416,4 +420,44 @@ test('C1 public preview route enforces ownership, strict coordinates and root/ru
   query.set('childId', childId)
   const releaseOther = registerRuntimeEvidenceRoute(ctx, otherRoot); t.after(releaseOther)
   assert.equal((await (await read('')).json()).status, 'unavailable')
+})
+
+
+test('all read and supplemental-review entrances reject indirect or invalid catalog ownership before IO', async t => {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'dsh-catalog-deny-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  let snapshot, starts = 0
+  const routes = new Map()
+  const ctx = {
+    connection: { fetch: { register(route) { routes.set(route.path, route.fetch); return async () => {} } } },
+    sessionQuery: { readSession: async () => snapshot }, logger: { warn() {} },
+    subagents: { registerProvider() { return () => {} }, startActivation() { starts++; throw Error('must not start') } },
+  }
+  t.after(registerRuntimeEvidenceRoute(ctx, root))
+  t.after(await mountSnapshotReview(ctx, { evidenceRoot: root }, {}))
+  const valid = { version: 3, mode: 'external', name: 'agent-1', childCreatedAt: 0, childId }
+  const log = data => ({ session: { id: workspaceId }, inheritedEventCount: 0,
+    events: [{ type: 'subagent/catalog', seq: 0, data }] })
+  const cases = [
+    log({ ...valid, mode: 'continuable', label: 'local' }), log({ ...valid, version: 4 }),
+    log({ ...valid, childId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }),
+    { ...log(valid), session: { id: 'other-parent' } }, { ...log(valid), inheritedEventCount: 1 },
+    log({ ...valid, name: 'lead' }), log({ ...valid, version: 2, name: undefined }),
+  ]
+  for (snapshot of cases) {
+    for (const view of ['', 'activity', 'public-preview', 'review-preview']) {
+      const query = new URLSearchParams({ sessionId: workspaceId, childId })
+      if (view) query.set('view', view)
+      const response = await routes.get('/api/dsh-runtime.evidence')(new Request('http://fixture/?' + query))
+      assert.equal(response.status, 404)
+    }
+    const handler = routes.get('/api/dsh-runtime.snapshot-review')
+    assert.equal((await handler(new Request('http://fixture/?' + new URLSearchParams({ sessionId: workspaceId, childId })))).status, 404)
+    assert.equal((await handler(new Request('http://fixture/', { method: 'POST',
+      headers: { 'x-dsh-runtime-review': '1', 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: workspaceId, childId, patchSha256: '0'.repeat(64),
+        worktreeSha256: '0'.repeat(64), approvalToken: childId }),
+    }))).status, 404)
+  }
+  assert.equal(starts, 0)
 })

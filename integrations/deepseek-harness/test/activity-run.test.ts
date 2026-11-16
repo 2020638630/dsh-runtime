@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { publicPreviews, PUBLIC_PREVIEW_PREFIX } from '../src/runtime/public-preview.ts'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, rmSync } from 'node:fs'
@@ -211,7 +212,10 @@ test('failed manifest publication leaves actual settlement notice output and dia
   assert.equal(result.structured, undefined)
   const { createSettlementMessage } = await import(new URL('./types/continuation-messages.js',
     import.meta.resolve('@deepseek-ai/dsh-subagent')).href)
-  const notice = createSettlementMessage('synthetic-child', result, false)
+  const installedVersion = createRequire(import.meta.url)('@deepseek-ai/dsh-subagent/package.json').version
+  const notice = installedVersion === '0.2.2-rc.3'
+    ? createSettlementMessage('synthetic-child', 'agent-1', result, false)
+    : createSettlementMessage('synthetic-child', result, false)
   assert.equal(notice.source.kind, 'subagent-settled')
   const texts = notice.content.filter((block: { type: string }) => block.type === 'text')
     .map((block: { text: string }) => block.text).join('\n')
