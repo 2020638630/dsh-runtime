@@ -255,7 +255,10 @@ def test_read_only_codex_model_observation(tmp_path: Path, monkeypatch) -> None:
     async def fake_codex(self, ctx, params):
         assert not ctx.allow_workspace_write
         assert params["model"] == "inspection-request"
-        return PluginResult(True, "inspection report", reported_model="inspection-return")
+        return PluginResult(
+            True, "inspection report\nDSH_INSPECTION: COMPLETE",
+            reported_model="inspection-return", inspection_evidence_observed=True,
+        )
 
     controller = _controller_for(tmp_path)
     controller.planner.roles = RoleConfig(

@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+from .inspection import CODEX_INSPECTION_COMPLETE, CODEX_INSPECTION_INCONCLUSIVE
 from .role_config import RoleConfig, RoleSelection
 from .state import TaskKind, TaskState
 
@@ -48,7 +49,8 @@ class SimplePlanner:
             and task.iteration == 0
         ):
             return self._role_decision(
-                self.roles.inspector, _inspection_prompt(task), role_name="inspector", allow_write=False
+                self.roles.inspector, _inspection_prompt(task, codex=self.roles.inspector.adapter == "codex"),
+                role_name="inspector", allow_write=False
             )
         if task.iteration > 0:
             return Decision(plugin=None)
@@ -57,8 +59,8 @@ class SimplePlanner:
         return Decision(plugin="echo", params={"text": task.goal})
 
 
-def _inspection_prompt(task: TaskState) -> str:
-    return (
+def _inspection_prompt(task: TaskState, *, codex: bool) -> str:
+    prompt = (
         "Inspect the current logical workspace/repository to answer the "
         "delegated repository question.\n"
         f"Repository question:\n{task.goal}\n\n"
@@ -67,6 +69,17 @@ def _inspection_prompt(task: TaskState) -> str:
         "Return a final textual inspection report that clearly states the "
         "answer and the relevant evidence."
     )
+    if codex:
+        prompt += (
+            "\nUse direct, read-only workspace commands to read, search, or list the "
+            "relevant repository files. Cite the paths and what you found. "
+            "A failed command is not evidence; if a later read succeeds, use its result. "
+            "If you could not obtain enough evidence to answer the question, explain "
+            f"the limitation and end with {CODEX_INSPECTION_INCONCLUSIVE}. Otherwise "
+            f"end with {CODEX_INSPECTION_COMPLETE}. Put the marker alone on the final "
+            "line after the report, without quotes or formatting."
+        )
+    return prompt
 
 
 def _verification_prompt(task: TaskState) -> str:
