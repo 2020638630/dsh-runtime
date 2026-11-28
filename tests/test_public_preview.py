@@ -31,10 +31,12 @@ def frames(pipe, prefix=preview.PREFIX):
 
 
 def session():
-    value = object.__new__(_CodexSession)
+    value = _CodexSession(
+        None, cwd='.', allow_workspace_write=False, model=None,
+        max_output_chars=100_000, workspace_id='parent',
+    )
     value.thread_id, value.turn_id = 'thread', 'turn'
-    value.workspace_id, value.safe_trace = 'parent', None
-    value._last_live_tool_at, value.max_output_chars = 0, 100_000
+    value._last_live_tool_at = 0
     return value
 
 

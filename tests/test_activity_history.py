@@ -68,10 +68,12 @@ def test_order_and_role_binding_across_tasks_threads_and_closed_scope(monkeypatc
 def test_codex_source_observes_fast_tools_without_latest_activity_throttle(monkeypatch):
     from dsh_runtime.plugins.codex import _CodexSession
     pipe = configure(monkeypatch)
-    session = object.__new__(_CodexSession)
+    session = _CodexSession(
+        None, cwd=".", allow_workspace_write=False, model=None,
+        max_output_chars=1000, workspace_id="parent",
+    )
     session.thread_id, session.turn_id = "thread", "turn"
-    session.workspace_id, session.safe_trace = "parent", None
-    session._last_live_tool_at, session.max_output_chars = 0, 1000
+    session._last_live_tool_at = 0
     with activity_stream("parent"), invocation_activity("parent", "inspector", "codex", 1):
         for method, status in [("item/started", "inProgress"), ("item/completed", "completed")]:
             session.handle_notification({"method": method, "params": {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { boundOutputRole, unknownSettlementFacts, withSettlementFacts } from '../src/runtime/settlement-facts.ts'
-import type { RuntimeTaskState, DshRuntimeTaskKind } from '../src/runtime/run.ts'
+import { mapTaskState, type RuntimeTaskState, type DshRuntimeTaskKind } from '../src/runtime/run.ts'
 import type { SubagentResult } from '@deepseek-ai/dsh-subagent'
 
 const runId = 'dsh-runtime-11111111-2222-4333-8444-555555555555'
@@ -117,4 +117,34 @@ test('actual manager settlement notice carries Host facts, source role, original
   assert.equal(texts.some(text => text.startsWith('Structured result:')), false)
   assert.equal(result.structured, undefined)
   assert.equal(original.output[0]!.type === 'text' && original.output[0]!.text, task.result)
+})
+
+test('failed Codex inspection sends its original bound explanation and diagnostic to its parent', async () => {
+  const { SubagentManager } = await import(new URL('./types/manager.js', import.meta.resolve('@deepseek-ai/dsh-subagent')).href)
+  const report = 'I could not verify the requested README fact.'
+  const task: RuntimeTaskState = { ...fixture('inspector', 'codex', report), result: null,
+    error: 'Codex inspection could not confirm repository evidence' }
+  const childResult = mapTaskState(task)
+  assert.equal(childResult.stopReason, 'error')
+  const facts = unknownSettlementFacts()
+  facts.output_role = roleOf(task)
+  facts.reviewer_invocation = 'not_applicable'
+  const result = withSettlementFacts(childResult, task, facts)
+  const parent = { id: 'parent', status: 'idle', ctx: { fiber: { state: FiberState.ACTIVE } } }
+  let texts: string[] = []
+  const receiver = { ctx: { agents: { get: () => parent }, logger: { warn: (message: string) => { throw Error(message) } } },
+    closingTeardownFor: () => undefined, rootOf: () => parent,
+    sendWaking: (target: unknown, message: { content: { text: string }[]; source: { senderSessionId: string } }, lane: string) => {
+      assert.equal(target, parent)
+      assert.equal(lane, 'queue')
+      assert.equal(message.source.senderSessionId, 'child-inspection')
+      texts = message.content.map(block => block.text)
+    } }
+  SubagentManager.prototype.notifySettlement.call(receiver,
+    { announced: true, accepted: true, ancestors: ['parent'], root: parent, path: 'agent-1',
+      delivery: 'parent', parent, childId: 'child-inspection', kind: 'external' }, result)
+  assert.match(texts[0]!, /failed before it finished/u)
+  assert(texts.some(text => text.includes('"runtime_terminal_status":"failed"') && text.includes('"output_role":"inspector"')))
+  assert(texts.some(text => text.startsWith('Runtime terminal output (source role: inspector;') && text.endsWith(report)))
+  assert(texts.includes('DSH-Runtime business failure: Codex inspection could not confirm repository evidence'))
 })

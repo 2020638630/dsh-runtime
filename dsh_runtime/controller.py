@@ -4,6 +4,7 @@ import hashlib
 import time
 from dataclasses import replace
 
+from .inspection import codex_inspection_error
 from .observability.logger import record
 from .observability.progress import record_phase
 from .observability.activity import invocation_activity
@@ -89,6 +90,7 @@ class DSHController:
                         task.goal,
                         cwd=str(cwd),
                         allow_workspace_write=allow_workspace_write,
+                        role=decision.role,
                     ),
                     decision.params,
                     task.timeout_seconds,
@@ -174,7 +176,14 @@ class DSHController:
 
             next_decision = self.planner.next_action(task)
             if next_decision.is_terminal:
-                if next_decision.terminal_success:
+                terminal_error = None if next_decision.terminal_success else next_decision.terminal_error
+                if (next_decision.terminal_success
+                    and task.task_kind is TaskKind.REPOSITORY_INSPECTION
+                    and invocation == ("inspector", "codex", 1)):
+                    # Keep the transport result and its output binding intact:
+                    # the Host can still deliver the Inspector's explanation.
+                    terminal_error = codex_inspection_error(result)
+                if next_decision.terminal_success and terminal_error is None:
                     task.apply_success(task.last_invocation_result)
                     record(
                         "task_completed",
@@ -185,7 +194,7 @@ class DSHController:
                     )
                 else:
                     task.apply_failure(
-                        next_decision.terminal_error
+                        terminal_error
                         or "planner returned terminal failure"
                     )
                     record(

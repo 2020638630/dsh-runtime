@@ -34,6 +34,15 @@ input.on('line', (line) => {
     if (mode === 'long-model') result.model = 'x'.repeat(129)
     send({ jsonrpc: '2.0', id, result })
   } else if (method === 'turn/start') {
+    const cwd = process.cwd()
+    const read = { type: 'commandExecution', status: 'completed', exitCode: 0, cwd,
+      command: 'read README.md', commandActions: [{ type: 'read', name: 'README.md', path: 'README.md' }],
+      id: 'read-1', aggregatedOutput: mode.startsWith('inspection-')
+        ? fs.readFileSync('README.md', 'utf8') : null }
+    const itemCompleted = (item, turn = turnId, thread = threadId) => send({
+      jsonrpc: '2.0', method: 'item/completed', params: { threadId: thread, turnId: turn, item },
+    })
+    if (mode === 'inspection-early') itemCompleted(read)
     send({ jsonrpc: '2.0', id, result: { turn: { id: turnId } } })
     if (mode === 'eof') {
       setTimeout(() => process.exit(Number(process.env.DSH_CODEX_STUB_EXIT_CODE ?? '17')), 0)
@@ -60,14 +69,31 @@ input.on('line', (line) => {
       }
     }
     const prompt = params.input?.[0]?.text ?? ''
-    const cwd = process.cwd()
+    let response = `stub answer: ${prompt}; cwd=${cwd}`
+    if (mode.startsWith('inspection-')) {
+      // Mimic a native turn that completes after a command failed to start.
+      itemCompleted({ ...read, id: 'failed-1', status: 'failed', exitCode: null, aggregatedOutput: 'process did not start' })
+      if (['inspection-recovered', 'inspection-no-marker', 'inspection-inconclusive', 'inspection-conflicting'].includes(mode)) itemCompleted(read)
+      if (mode === 'inspection-foreign-turn') itemCompleted(read, 'not-this-turn')
+      if (mode === 'inspection-foreign-thread') itemCompleted(read, turnId, 'not-this-thread')
+      if (mode === 'inspection-generic-command') itemCompleted({ ...read, commandActions: [{ type: 'unknown', command: 'pwd' }] })
+      if (mode === 'inspection-foreign-read') itemCompleted({ ...read, commandActions: [{ type: 'read', path: '../README.md' }] })
+      if (mode === 'inspection-nonzero-exit') itemCompleted({ ...read, exitCode: 3 })
+      if (mode === 'inspection-empty-output') itemCompleted({ ...read, aggregatedOutput: ' ' })
+      const actualAnswer = mode === 'inspection-recovered' || mode === 'inspection-early'
+      response = actualAnswer ? `README.md: ${read.aggregatedOutput}` : 'I could not verify the requested README fact.'
+      if (mode === 'inspection-inconclusive' || mode === 'inspection-conflicting') response += '\nDSH_INSPECTION: INCONCLUSIVE'
+      if (!['inspection-no-marker', 'inspection-inconclusive', 'inspection-failed-read'].includes(mode)) {
+        response += '\nDSH_INSPECTION: COMPLETE'
+      }
+    }
     send({
       jsonrpc: '2.0',
       method: 'item/completed',
       params: {
         threadId,
         turnId,
-        item: { type: 'agentMessage', phase: 'final_answer', text: `stub answer: ${prompt}; cwd=${cwd}` },
+        item: { type: 'agentMessage', phase: 'final_answer', text: response },
       },
     })
     send({ jsonrpc: '2.0', method: 'turn/completed', params: { threadId, turn: { id: turnId, status: 'completed' } } })

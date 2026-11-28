@@ -200,6 +200,43 @@ class _CodexQualificationTrace:
         )
 
 
+def _workspace_inspection_observed(item: dict[str, Any], workspace: str) -> bool:
+    """Confirm a native workspace read/search/list returned output; retain no content."""
+    if item.get("type") != "commandExecution" or item.get("status") != "completed":
+        return False
+    if type(item.get("exitCode")) is not int or item["exitCode"] != 0:
+        return False
+    if item.get("source", "agent") not in ("agent", "unifiedExecStartup"):
+        return False
+    output, cwd, actions = (item.get(key) for key in ("aggregatedOutput", "cwd", "commandActions"))
+    if (not isinstance(output, str) or not output.strip() or not isinstance(cwd, str)
+        or not isinstance(actions, list) or not actions):
+        return False
+    try:
+        root = Path(workspace).resolve()
+        command_dir = Path(cwd)
+        if not command_dir.is_absolute() or not _inside_workspace(command_dir, root):
+            return False
+        for action in actions:
+            if not isinstance(action, dict) or action.get("type") not in ("read", "search", "listFiles"):
+                return False
+            target = action.get("path")
+            if target is None and action["type"] != "read":
+                target = "."
+            if not isinstance(target, str) or not target:
+                return False
+            if not _inside_workspace(command_dir / target, root):
+                return False
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return True
+
+
+def _inside_workspace(path: Path, root: Path) -> bool:
+    # Do not resolve paths outside the workspace (e.g. a Windows network share).
+    return Path(os.path.abspath(path)).is_relative_to(root) and path.resolve().is_relative_to(root)
+
+
 class _CodexSession:
     def __init__(
         self,
@@ -212,6 +249,7 @@ class _CodexSession:
         trace: _CodexQualificationTrace | None = None,
         safe_trace: CodexSafeTrace | None = None,
         workspace_id: str | None = None,
+        track_inspection: bool = False,
     ) -> None:
         self.process = process
         self.cwd = cwd
@@ -221,6 +259,9 @@ class _CodexSession:
         self.trace = trace
         self.safe_trace = safe_trace
         self.workspace_id = workspace_id
+        self.track_inspection = track_inspection
+        self.inspection_evidence_observed = False
+        self._inspection_before_turn: set[str] | None = None
         self._last_live_tool_at = float("-inf")
         self._next_id = 1
         self.thread_id: str | None = None
@@ -411,6 +452,13 @@ class _CodexSession:
                 self._last_live_tool_at = now
         if method != "item/completed":
             return
+        if self.track_inspection and not self.inspection_evidence_observed and isinstance(item, dict):
+            turn_id = params.get("turnId")
+            if isinstance(turn_id, str) and _workspace_inspection_observed(item, self.cwd):
+                if self.turn_id is not None and turn_id == self.turn_id:
+                    self.inspection_evidence_observed = True
+                elif self._inspection_before_turn is not None and len(self._inspection_before_turn) < 8:
+                    self._inspection_before_turn.add(turn_id)
         if (self.safe_trace is not None and isinstance(item, dict)
             and item.get("type") in {"commandExecution", "fileChange"}):
             status = "completed" if item.get("status") == "completed" else "failed"
@@ -490,11 +538,17 @@ class _CodexSession:
                 "input": [{"type": "text", "text": prompt, "text_elements": []}],
             },
         )
+        if self.track_inspection:
+            # Some native events can arrive before the turn/start response.
+            # Keep only a bounded set of IDs, never tool output or paths.
+            self._inspection_before_turn = set()
         result = await self.await_response(request_id)
         turn = result.get("turn")
         if not isinstance(turn, dict) or not isinstance(turn.get("id"), str):
             raise _CodexProtocolError("invalid turn/start result")
         self.turn_id = turn["id"]
+        self.inspection_evidence_observed = self.turn_id in (self._inspection_before_turn or ())
+        self._inspection_before_turn = None
         if self.trace is not None:
             self.trace.event(
                 "turn_start_response",
@@ -780,12 +834,14 @@ class CodexPlugin:
                 trace=trace,
                 safe_trace=safe_trace,
                 workspace_id=ctx.workspace_id,
+                track_inspection=ctx.role == "inspector" and not ctx.allow_workspace_write,
             )
             await session.initialize()
             await session.start_thread()
             output = await session.run_turn(prompt.strip())
             result = PluginResult(
-                success=True, output=output, reported_model=session.reported_model
+                success=True, output=output, reported_model=session.reported_model,
+                inspection_evidence_observed=session.inspection_evidence_observed,
             )
         except asyncio.CancelledError:
             cancelled = True

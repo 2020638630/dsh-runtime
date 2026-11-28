@@ -1,8 +1,15 @@
 import asyncio
+import hashlib
+import shutil
 from pathlib import Path
+
+import pytest
 
 from dsh_runtime.bootstrap import build_repository_inspection_task
 from dsh_runtime.controller import DSHController
+from dsh_runtime.entrypoint import _serialize_task
+from dsh_runtime.plugins.codex import CodexPlugin
+from dsh_runtime.role_config import RoleConfig, RoleSelection
 from dsh_runtime.planner import SimplePlanner
 from dsh_runtime.runtime.plugin import PluginResult
 from dsh_runtime.runtime.registry import PluginRegistry
@@ -39,7 +46,7 @@ class RecordingPlugin:
         self.params.append(params)
         if self.error is not None:
             return PluginResult(success=False, error=self.error)
-        return PluginResult(success=True, output=self.output)
+        return PluginResult(success=True, output=self.output, inspection_evidence_observed=True)
 
 
 class RecordingPlanner(SimplePlanner):
@@ -70,7 +77,7 @@ def test_repository_inspection_is_one_codex_read_only_action_without_mutation(
     (tmp_path / "src" / "runtime.py").write_text("controller", encoding="utf-8")
     (tmp_path / "README.md").write_text("runtime notes", encoding="utf-8")
     before = _snapshot(tmp_path)
-    report = "The runtime loop is owned by the controller. Evidence: src/runtime.py."
+    report = "The runtime loop is owned by the controller. Evidence: src/runtime.py.\nDSH_INSPECTION: COMPLETE"
     codex = RecordingPlugin("codex", output=report)
     codebuddy = RecordingPlugin("codebuddy", output="unexpected")
     planner = RecordingPlanner()
@@ -130,3 +137,74 @@ def test_repository_inspection_codex_failure_does_not_fallback_or_retry(
     assert task.last_invocation_result is None
     assert task.error == "bounded inspection failure"
     assert _snapshot(tmp_path) == before
+
+@pytest.mark.parametrize(("mode", "terminal"), [
+    ("failed-read", TaskStatus.FAILED),
+    ("recovered", TaskStatus.COMPLETED),
+    ("early", TaskStatus.COMPLETED),
+    ("foreign-turn", TaskStatus.FAILED),
+    ("foreign-thread", TaskStatus.FAILED),
+    ("generic-command", TaskStatus.FAILED),
+    ("foreign-read", TaskStatus.FAILED),
+    ("nonzero-exit", TaskStatus.FAILED),
+    ("empty-output", TaskStatus.FAILED),
+    ("inconclusive", TaskStatus.FAILED),
+    ("no-marker", TaskStatus.FAILED),
+    ("conflicting", TaskStatus.FAILED),
+])
+def test_codex_inspection_settles_from_native_evidence_and_keeps_report(
+    tmp_path: Path, monkeypatch, mode: str, terminal: TaskStatus,
+) -> None:
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is required for the app-server fixture")
+    (tmp_path / "README.md").write_text("repository fact from README", encoding="utf-8")
+    before = _snapshot(tmp_path)
+    plugin = CodexPlugin(
+        command=(node, str(Path(__file__).with_name("codex_app_server_stub.mjs"))),
+        environment={"DSH_CODEX_STUB_MODE": f"inspection-{mode}"},
+    )
+    task = build_repository_inspection_task(
+        "Read README.md and identify the repository fact.", "workspace.inspection",
+    )
+    monkeypatch.setenv("DSH_RUNTIME_RUN_ID", "dsh-runtime-11111111-2222-4333-8444-555555555555")
+    monkeypatch.setenv("DSH_RUNTIME_INVOCATION_EVIDENCE", "1")
+    asyncio.run(_controller_for(tmp_path, RecordingPlanner(), plugin).run(task))
+    serialized = _serialize_task(task)
+
+    assert task.iteration == 1
+    assert task.status is terminal and serialized["status"] == terminal.value
+    report = task.last_invocation_result
+    if terminal is TaskStatus.COMPLETED:
+        assert task.result == report and task.error is None
+        assert "README.md: repository fact from README" in report
+    else:
+        assert task.result is None and "could not verify" in report
+        assert task.error == (
+            "Codex inspection did not confirm an answer backed by evidence"
+            if mode in {"inconclusive", "no-marker", "conflicting"}
+            else "Codex inspection could not confirm repository evidence"
+        )
+    binding = serialized["invocation_evidence"]
+    assert binding["role"] == "inspector" and binding["stop_reason"] == "completed"
+    assert binding["success"] is True and binding["cleanup_ok"] is True
+    assert binding["allow_workspace_write"] is False
+    assert binding["output_bytes"] == len(report.encode())
+    assert binding["output_sha256"] == hashlib.sha256(report.encode()).hexdigest()
+    assert serialized["last_invocation_result"] == report
+    assert _snapshot(tmp_path) == before
+
+
+def test_api_agent_inspector_keeps_its_existing_contract(tmp_path: Path) -> None:
+    planner = RecordingPlanner()
+    planner.roles = RoleConfig(
+        worker=RoleSelection("codebuddy"),
+        reviewer=RoleSelection("codex"),
+        inspector=RoleSelection("api_agent"),
+    )
+    report = "API agent repository report without a Codex marker"
+    inspector = RecordingPlugin("api_agent", output=report)
+    task = build_repository_inspection_task("Inspect repository", "workspace.inspection")
+    asyncio.run(_controller_for(tmp_path, planner, inspector).run(task))
+    assert task.status is TaskStatus.COMPLETED and task.result == report
+    assert "DSH_INSPECTION" not in inspector.params[0]["prompt"]

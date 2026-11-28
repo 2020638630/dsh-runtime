@@ -24,6 +24,7 @@ class ExecutionContext:
     goal: str
     cwd: str | None = None
     allow_workspace_write: bool = False
+    role: str | None = None
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,8 @@ class PluginResult:
     stop_reason: StopReason | None = None
     cleanup_error: str | None = None
     reported_model: str | None = None
+    # Adapter observation, distinct from the model report and invocation success.
+    inspection_evidence_observed: bool = False
 
 
 class Plugin(Protocol):
