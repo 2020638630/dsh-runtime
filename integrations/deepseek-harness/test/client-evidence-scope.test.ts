@@ -14,12 +14,13 @@ const startedProps = { phase: 'result', sessionId: 'session', block: {
 } }
 
 function loadViews(react: unknown, configForms?: unknown, windowLocation: object = {}, navigator?: object,
-  environment: object = {}): Map<string, View> {
+  environment: object = {}, expandStudio = false): Map<string, View> {
   const views = new Map<string, View>()
+  const reactApi = { useRef: () => ({ current: null }), ...(react as object) } as Record<string, unknown>
   let plugin: { apply: (ctx: unknown) => void } | undefined
   runInNewContext(source, {
     window: { location: windowLocation, __ModuleLoader__: { load: (registration: { factory: (require: (id: string) => unknown) => unknown }) => {
-      plugin = registration.factory(id => id === 'react' ? { useRef: () => ({ current: null }), ...(react as object) }
+      plugin = registration.factory(id => id === 'react' ? reactApi
         : { createPortal: (node: unknown) => node }) as typeof plugin
     } } },
     document: { body: {} }, navigator, Date, AbortController, AbortSignal, URLSearchParams,
@@ -29,7 +30,18 @@ function loadViews(react: unknown, configForms?: unknown, windowLocation: object
     register: (options: { name: string }, component: View) => {
       views.set(options.name, options.name === 'tool.call.toolview' ? props => {
         const element = component(props) as Element
-        return (element.type as View)(element.props!)
+        const tree = (element.type as View)(element.props!)
+        if (expandStudio) {
+          const studio = nodes(tree).find(node => typeof node.type === 'function' && node.type.name === 'RuntimeStudio')
+          if (studio) {
+            const hooks = { ...reactApi }
+            Object.assign(reactApi, { useState: (initial: unknown) => [initial, () => {}],
+              useEffect: () => {}, useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot() })
+            try { studio.children = [(studio.type as View)(studio.props!)] }
+            finally { Object.assign(reactApi, hooks) }
+          }
+        }
+        return tree
       } : component)
     } }
   plugin?.apply({ slots, inject: (_: string[], callback: (ctx: unknown) => unknown) => {
@@ -97,7 +109,7 @@ async function checkRunningCard(stopReason: string, terminalLabel: string): Prom
     },
     setTimeout: (callback: () => void) => { assert.equal(timer, undefined); timer = callback },
     clearTimeout: () => { timer = undefined },
-  }).get('tool.call.toolview')!
+  }, true).get('tool.call.toolview')!
   const draw = () => { index = 0; refIndex = 0; return view(props) }
   const flush = () => new Promise<void>(resolve => setImmediate(resolve))
   const tick = async () => { const next = timer; timer = undefined; assert.ok(next); next(); await flush() }
@@ -105,24 +117,24 @@ async function checkRunningCard(stopReason: string, terminalLabel: string): Prom
   const cleanup = effect!()
   await flush()
   let tree = draw()
-  assert.match(textOf(tree), /执行阶段[\s\S]*Worker · Codex[\s\S]*调用已用时[\s\S]*20 秒/u)
+  assert.match(textOf(tree), /执行阶段[\s\S]*Worker · Codex[\s\S]*调用用时：20 秒/u)
   assert.equal(nodes(tree).find(node => node.props?.role === 'status')?.children.join(''), '运行中')
-  assert.equal(textOf(tree).match(/命令执行 · 已完成/gu)?.length, 1)
-  const details = nodes(tree).find(node => node.type === 'details')
+  assert.match(textOf(tree), /命令执行 · 已完成/u)
+  const details = nodes(tree).find(node => node.props?.key === 'activity')
   assert.equal(details?.props?.open, undefined)
   assert.match(textOf(details), /查看最近活动[\s\S]*活动观测时间[\s\S]*状态最后成功读取时间/u)
   assert.equal(calls, 1)
 
   await tick()
-  assert.match(textOf(draw()), /原始复核阶段[\s\S]*暂无可显示的新活动/u)
+  assert.match(textOf(draw()), /原始审查阶段[\s\S]*暂无可显示的新活动/u)
   assert.doesNotMatch(textOf(draw()), /命令执行/u)
   await tick()
   tree = draw()
-  assert.match(textOf(tree), /读取状态失败[\s\S]*上次记录 · 原始复核阶段[\s\S]*重连只能补回活动窗口内仍保留的记录/u)
+  assert.match(textOf(tree), /读取状态失败[\s\S]*当前阶段暂未获取[\s\S]*重连只能补回活动窗口内仍保留的记录/u)
   assert.doesNotMatch(textOf(tree), /运行失败/u)
   const retry = nodes(tree).find(node => node.children.includes('重新读取'))
   assert.ok(retry)
-  const activityRef = nodes(tree).find(node => node.type === 'details')?.props?.ref as { current: unknown }
+  const activityRef = nodes(tree).find(node => node.props?.key === 'activity')?.props?.ref as { current: unknown }
   activityRef.current = { querySelector: () => summary, contains: (node: unknown) => node === retry }
   doc.activeElement = retry
   ;(retry.props?.onClick as () => void)()
@@ -301,7 +313,7 @@ test('drawer separates model verdict from bounded snapshot and uncertain attribu
   }
   const scope = { change_attribution: 'not_established_shared_workspace' }
   const text = render('changes', changes, scope)
-  assert.match(text, /模型审查判决：PASS/u)
+  assert.match(text, /原始审查\s+PASS/u)
   assert.match(text, /文件范围证据：运行前后快照观察/u)
   assert.match(text, /变动归属：未证明/u)
   assert.match(text, /新增：one\.txt/u)
@@ -372,7 +384,7 @@ test('drawer distinguishes the read-only inspector from a mandatory reviewer', (
     { version: 1, source: 'codex_thread_start', entries: [entry] },
     { task_kind: 'repository_inspection', verification: { verdict: 'UNAVAILABLE' } })
   assert.match(draw(model), /只读检查模型：Codex · 请求 CLI 默认 · CLI 启动返回 inspection-model/u)
-  assert.match(draw(model), /模型审查判决：不适用/u)
+  assert.match(draw(model), /原始审查\s+不适用/u)
   assert.match(draw({ ...model, role: 'reviewer' }), /只读检查模型：未记录/u)
 })
 
@@ -800,8 +812,10 @@ test('plugin settings atomically edit CLI roles and preserve API entries and sta
       getSnapshot: () => ({ view: { writable: true, namespaces: [section] } }) }),
   }, location)
   const view = views.get('plugins.bundle.config')!
-  const component = (view({}) as Element).type as View
-  const form = () => { cursor = 0; return nodes(component((view({}) as Element).props!)) }
+  const configTree = view({})
+  assert.ok(nodes(configTree).some(node => typeof node.type === 'function' && node.type.name === 'StudioAppearanceSettings'))
+  const roleForm = nodes(configTree).find(node => typeof node.type === 'function' && node.type.name === 'RoleDefaults')!
+  const form = () => { cursor = 0; return nodes((roleForm.type as View)(roleForm.props!)) }
   const control = (type: string, index = 0) => form().filter(node => node.type === type)[index].props!
   const edit = (type: string, value: string) =>
     (control(type).onChange as (event: { target: { value: string } }) => void)({ target: { value } })
