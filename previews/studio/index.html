@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DSH Runtime · 工作室视觉验收</title>
+  <link rel="stylesheet" href="/preview.css">
+  <script defer src="/react.js"></script>
+  <script defer src="/react-dom.js"></script>
+  <script defer src="/preview.js"></script>
+  <script defer src="/studio-client.js"></script>
+</head>
+<body>
+  <main>
+    <header class="preview-head">
+      <span class="eyebrow">DSH RUNTIME / VISUAL REVIEW</span>
+      <h1>AI 工作室 · 界面验收</h1>
+      <p>rc.5 候选卡片 · 模拟任务 · 演示角色，不使用私人素材</p>
+    </header>
+    <section class="preview-controls" aria-label="演示控制（不属于插件 UI）">
+      <p>演示控制 <small>不属于插件 UI</small></p>
+      <div id="scenarios" role="group" aria-label="工作室演示场景">
+        <button data-case="worker" aria-pressed="true">执行中</button>
+        <button data-case="reviewer" aria-pressed="false">审查中</button>
+        <button data-case="completed" aria-pressed="false">完成 · 审查通过</button>
+        <button data-case="failed" aria-pressed="false">运行失败</button>
+        <button data-case="cancelled" aria-pressed="false">已取消</button>
+        <button data-case="waiting" aria-pressed="false">等待状态</button>
+        <button data-case="inspector" aria-pressed="false">只读检查</button>
+        <button id="tour">播放流程</button>
+      </div>
+      <label>界面主题 <select id="theme"><option value="light">浅色</option><option value="dark">深色</option></select></label>
+      <label>容器宽度 <select id="width"><option value="normal">正常</option><option value="narrow">窄屏 412px</option></select></label>
+      <p id="shell-status" role="status">准备演示…</p>
+    </section>
+    <section id="frame" aria-label="插件卡片预览">
+      <div class="conversation-note">示例任务：为临时项目补充一条使用说明</div>
+      <div id="card"></div>
+    </section>
+  </main>
+</body>
+</html>

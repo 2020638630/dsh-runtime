@@ -1,0 +1,7 @@
+{
+  "name": "dsh-studio-review-preview",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {"start": "node serve.cjs"},
+  "dependencies": {"react": "18.3.1", "react-dom": "18.3.1"}
+}
