@@ -976,37 +976,17 @@ window.__ModuleLoader__.load({
 
     const activityCss = `
       .dsh-runtime-card {
+        --run-bg: var(--dsw-alias-bg-base, Canvas);
+        --run-text: var(--dsw-alias-label-primary, CanvasText);
+        --run-surface: var(--dsw-alias-bg-layer-2, var(--run-bg));
         --run-muted: var(--dsw-alias-label-secondary, CanvasText);
         --run-line: var(--dsw-alias-border-l3, color-mix(in srgb, CanvasText 24%, transparent));
         --run-accent: var(--dsw-alias-link, LinkText);
-        --run-tint: color-mix(in srgb, CanvasText 5%, transparent);
+        --run-tint: color-mix(in srgb, var(--run-text) 5%, transparent);
         min-width: 0;
         overflow-wrap: anywhere;
       }
-      .dsh-runtime-card .run-head, .dsh-runtime-card .run-phase,
-      .dsh-runtime-card .run-status, .dsh-runtime-card .run-observation {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 4px 9px;
-      }
-      .dsh-runtime-card .run-head { min-height: 32px; justify-content: space-between; }
-      .dsh-runtime-card .run-status {
-        padding: 2px 7px;
-        border-radius: 5px;
-        background: var(--run-tint);
-        font-size: 0.92em;
-      }
-      .dsh-runtime-card .run-phase {
-        margin-top: 4px;
-        padding: 6px 8px;
-        border-radius: 6px;
-        background: var(--run-tint);
-      }
-      .dsh-runtime-card .run-phase-text, .dsh-runtime-card .run-observation-text {
-        min-width: 0;
-        flex: 1 1 10em;
-      }
+      .dsh-runtime-card .run-observation { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; }
       .dsh-runtime-card .run-meta { color: var(--run-muted); font-size: 0.92em; }
       .dsh-runtime-card .run-observation { margin: 6px 0; padding-inline-start: 7px; }
       .dsh-runtime-card .run-observation[data-recent] { border-inline-start: 2px solid var(--run-accent); }
@@ -1030,6 +1010,97 @@ window.__ModuleLoader__.load({
       .dsh-runtime-card .run-history li { padding: 6px 0; border-bottom: 1px solid var(--run-line); }
       .dsh-runtime-card .run-history small { display: block; color: var(--run-muted); overflow-wrap: anywhere; }
       .dsh-runtime-card time { font-variant-numeric: tabular-nums; }
+      .dsh-runtime-card {
+        --run-tone: var(--run-muted);
+        --run-tone-bg: var(--run-tint);
+        --run-tone-border: var(--run-line);
+      }
+      .dsh-runtime-card[data-status=running] {
+        --run-tone: var(--run-accent);
+        --run-tone-bg: color-mix(in srgb, var(--run-accent) 12%, var(--run-bg));
+        --run-tone-border: color-mix(in srgb, var(--run-accent) 34%, var(--run-line));
+      }
+      .dsh-runtime-card[data-status=completed] {
+        --run-tone: #15803d;
+        --run-tone-bg: color-mix(in srgb, #16a34a 12%, var(--run-bg));
+        --run-tone-border: color-mix(in srgb, #16a34a 36%, var(--run-line));
+      }
+      .dsh-runtime-card[data-status=failed] {
+        --run-tone: #b91c1c;
+        --run-tone-bg: color-mix(in srgb, #dc2626 12%, var(--run-bg));
+        --run-tone-border: color-mix(in srgb, #dc2626 38%, var(--run-line));
+      }
+      :is(body[data-ds-dark-theme], :root[data-theme=dark]) .dsh-runtime-card[data-status=completed] { --run-tone: #4ade80; }
+      :is(body[data-ds-dark-theme], :root[data-theme=dark]) .dsh-runtime-card[data-status=failed] { --run-tone: #f87171; }
+      .dsh-runtime-card .run-studio { container-type: inline-size; margin-block: 10px; border: 1px solid var(--run-tone-border); border-radius: 14px; overflow: clip; background: var(--run-bg); }
+      .dsh-runtime-card .run-studio > summary { position: sticky; top: 0; z-index: 2; background: var(--run-bg); cursor: pointer; padding: 12px 14px; display: flex; align-items: center; gap: 10px; list-style: none; }
+      .dsh-runtime-card .run-studio > summary::-webkit-details-marker { display: none; }
+      .dsh-runtime-card .run-studio > summary::after { content: '展开 ▾'; margin-left: auto; flex-shrink: 0; font-size: 12px; color: var(--run-muted); }
+      .dsh-runtime-card .run-studio[open] > summary::after { content: '收起 ▴'; }
+      .dsh-runtime-card .run-studio[open] .run-studio-folded { display: none; }
+      .dsh-runtime-card .run-studio-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+      .dsh-runtime-card .run-studio-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--run-tone); background: var(--run-tone-bg); border: 1px solid var(--run-tone-border); }
+      .dsh-runtime-card .run-studio-primary { padding: 12px 14px; border-top: 1px solid var(--run-line); background: color-mix(in srgb, var(--run-tone-bg) 35%, var(--run-bg)); }
+      .dsh-runtime-card .run-studio-primary-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+      .dsh-runtime-card .run-studio-primary p { margin: 5px 0 0; font-size: 13px; }
+      .dsh-runtime-card .run-studio-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      .dsh-runtime-card .run-studio button.run-studio-btn-primary { color: var(--run-tone); background: var(--run-tone-bg); border: 1px solid var(--run-tone-border); font-weight: 600; }
+      .dsh-runtime-card .run-studio-failure { margin-top: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--run-tone-border); background: var(--run-bg); font-size: 13px; }
+      .dsh-runtime-card .run-studio-failure summary { cursor: pointer; font-weight: 600; color: var(--run-tone); width: fit-content; max-width: 100%; }
+      .dsh-runtime-card .run-studio-failure p { margin: 6px 0 0; }
+      .dsh-runtime-card .run-collapsed-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 6px; }
+      .dsh-runtime-card .run-collapsed-bar .run-studio-failure { margin-top: 0; flex: 1 1 200px; }
+      .dsh-runtime-card .run-studio[open] + .run-collapsed-bar { display: none; }
+      .dsh-runtime-card .run-studio-terminal { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-top: 1px solid var(--run-line); background: var(--run-surface); }
+      .dsh-runtime-card .run-studio-terminal-art { flex: 0 0 84px; width: 84px; height: 84px; object-fit: contain; border-radius: 10px; background: var(--run-bg); border: 1px solid var(--run-line); padding: 4px; }
+      .dsh-runtime-card .run-studio-terminal-body { min-width: 0; flex: 1 1 180px; }
+      .dsh-runtime-card .run-studio-terminal-body strong { display: block; font-size: 14px; }
+      .dsh-runtime-card .run-studio-terminal-meta { margin: 6px 0 0; font-size: 12px; color: var(--run-muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+      @container (max-width: 440px) {
+        .dsh-runtime-card .run-studio > summary { padding: 11px 10px; gap: 8px; }
+        .dsh-runtime-card .run-studio-primary { padding: 10px 12px; }
+        .dsh-runtime-card .run-studio .run-studio-station { flex-basis: 120px; padding: 10px 8px; }
+        .dsh-runtime-card .run-studio-stage { height: 104px; }
+        .dsh-runtime-card .run-studio-room img { height: 96px; width: 96px; }
+        .dsh-runtime-card .run-studio-terminal { align-items: flex-start; gap: 10px; padding: 10px 12px; }
+        .dsh-runtime-card .run-studio-terminal-art { flex-basis: 68px; width: 68px; height: 68px; }
+      }
+      .dsh-runtime-card .run-studio-summary { min-width: 0; overflow-wrap: anywhere; }
+      .dsh-runtime-card .run-studio-summary small { display: block; margin-top: 4px; font-size: 12px; color: var(--run-muted); }
+      .dsh-runtime-card .run-studio-summary .run-studio-current { color: var(--run-text); }
+      .dsh-runtime-card .run-studio-mini { flex: 0 0 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: var(--run-tone-bg); color: var(--run-tone); border: 1px solid var(--run-tone-border); }
+      .dsh-runtime-card .run-studio[data-active=true] > summary .run-studio-mini { animation: rt-studio-breathe 2s ease-in-out infinite; }
+      @keyframes rt-studio-breathe { 50% { transform: translateY(-3px); } }
+      @media (prefers-reduced-motion: reduce) { .dsh-runtime-card .run-studio-mini { animation: none !important; } }
+      .dsh-runtime-card .run-studio-room { background: var(--run-surface); color: var(--run-text); text-align: center; padding: 14px 12px 10px; border-top: 1px solid var(--run-line); position: relative; }
+      .dsh-runtime-card .run-studio-room img { display: block; margin: 0; width: 124px; max-width: 100%; height: 124px; object-fit: contain; }
+      .dsh-runtime-card .run-studio nav { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+      .dsh-runtime-card .run-studio button { cursor: pointer; margin: 0; font: inherit; font-size: 13px; color: var(--run-text); background: var(--run-surface); border: 1px solid var(--run-line); border-radius: 7px; padding: 5px 10px; }
+      .dsh-runtime-card .run-studio .run-studio-station { flex: 1 1 140px; min-width: 0; max-width: 260px; margin: 0; padding: 12px 8px 10px; border-radius: 12px; border: 1px solid var(--run-line); background: var(--run-bg); color: var(--run-text); position: relative; }
+      .dsh-runtime-card .run-studio .run-studio-station small { display: block; font-size: 11px; margin-top: 5px; }
+      .dsh-runtime-card .run-studio .run-studio-station[data-current=true] { border: 2px solid var(--run-accent); box-shadow: inset 0 3px 0 var(--run-accent); }
+      .dsh-runtime-card .run-studio .run-studio-station[data-current=false][aria-pressed=true] { border: 1.5px dashed var(--run-muted); background: var(--run-tint); }
+      .dsh-runtime-card .run-studio .run-studio-station[data-current=true][aria-pressed=true] { background: color-mix(in srgb, var(--run-accent) 7%, var(--run-bg)); }
+      .dsh-runtime-card .run-studio-desk { display: block; margin: 0 auto 12px; width: 56px; height: 38px; border: 3.5px solid var(--run-muted); border-bottom-width: 7px; border-radius: 7px; background: var(--run-tint); position: relative; }
+      .dsh-runtime-card .run-studio-desk::after { content: ''; position: absolute; width: 70px; height: 5px; background: var(--run-muted); left: -10.5px; bottom: -15px; border-radius: 3px; }
+      .dsh-runtime-card .run-studio-station[data-current=true] .run-studio-desk { border-color: var(--run-accent); background: color-mix(in srgb, var(--run-accent) 18%, var(--run-bg)); }
+      .dsh-runtime-card .run-studio-station[data-current=true] .run-studio-desk::after { background: var(--run-accent); }
+      .dsh-runtime-card .run-studio-info { padding: 10px 14px; font-size: 13px; border-top: 1px solid var(--run-line); }
+      .dsh-runtime-card .run-studio-info p { margin: 5px 0; overflow-wrap: anywhere; }
+      .dsh-runtime-card .run-studio-options { padding: 0 14px 10px; font-size: 12px; }
+      .dsh-runtime-card .run-studio-options summary { cursor: pointer; padding-block: 4px; color: var(--run-muted); }
+      .dsh-runtime-card .run-studio-stage { display: flex; align-items: center; justify-content: center; height: 132px; width: 100%; margin-bottom: 6px; }
+      .dsh-runtime-card .run-studio-role-badge { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 2px 8px; border-radius: 999px; color: var(--run-muted); background: var(--run-tint); }
+      .dsh-runtime-card .run-studio-station[data-current=true] .run-studio-role-badge { color: var(--run-accent); background: color-mix(in srgb, var(--run-accent) 12%, var(--run-bg)); font-weight: 600; }
+      .dsh-runtime-card .run-studio-selection { color: var(--run-muted); }
+      .dsh-runtime-card .run-studio-station[aria-pressed=true] .run-studio-selection { color: var(--run-text); font-weight: 600; }
+      .dsh-runtime-card .run-studio-room-note { display: block; margin-top: 8px; font-size: 11px; color: var(--run-muted); }
+      .dsh-runtime-card .run-studio-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 14px 10px; }
+      .dsh-runtime-card .run-studio-controls small { color: var(--run-muted); font-size: 12px; }
+      .dsh-runtime-card :is(.run-studio, .run-collapsed-bar) :is(button, summary):focus-visible {
+        outline: 3px solid var(--run-accent); outline-offset: 2px;
+      }
+
     `
     const roleActivity = {
       worker: { label: '执行阶段', name: 'Worker', icon: 'M3 5h12v10H3z M6 8l2 2-2 2 M10 12h2' },
@@ -1286,6 +1357,308 @@ window.__ModuleLoader__.load({
             h('pre', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'inherit' } }, message.text)))))
     }
 
+    // Private cosmetics use the client origin's local storage, not the Host's
+    // execution Profile, evidence routes, or model configuration.
+    const studioSlots = Object.freeze({
+      'worker:work': '执行角色动图／工作图', 'worker:still': '执行角色静图',
+      'reviewer:work': '审查角色动图／工作图', 'reviewer:still': '审查角色静图',
+      'inspector:work': '只读检查角色动图／工作图', 'inspector:still': '只读检查角色静图',
+      success: '完成且审查通过静图', failure: '任务失败静图',
+    })
+    const studioTypes = ['image/png', 'image/webp', 'image/gif']
+    const studioArtLimit = 12 * 1024 * 1024
+    const studioListeners = new Set()
+    const initialStudioAppearance = { status: 'loading', files: {} }
+    let studioAppearance = initialStudioAppearance
+    let studioDb
+    let studioRead
+    function publishStudioAppearance(status, files) {
+      studioAppearance = { status, files }
+      for (const listener of studioListeners) listener()
+    }
+    function studioDatabase() {
+      if (!studioDb) studioDb = new Promise((resolve, reject) => {
+        const request = window.indexedDB.open('@dsh-runtime/studio-appearance', 1)
+        request.onupgradeneeded = () => request.result.createObjectStore('art', { keyPath: 'slot' })
+        request.onerror = () => reject(request.error)
+        request.onblocked = () => reject(new Error('local appearance storage is blocked'))
+        request.onsuccess = () => {
+          const db = request.result
+          db.onversionchange = () => { db.close(); studioDb = undefined }
+          resolve(db)
+        }
+      }).catch(error => { studioDb = undefined; throw error })
+      return studioDb
+    }
+    async function studioTransaction(mode, operation) {
+      const db = await studioDatabase()
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('art', mode)
+        const request = operation(tx.objectStore('art'))
+        tx.oncomplete = () => resolve(request.result)
+        tx.onabort = () => reject(tx.error)
+      })
+    }
+    function readStudioAppearance() {
+      if (!studioRead) studioRead = studioTransaction('readonly', store => store.getAll()).then(rows => {
+        const files = {}
+        for (const row of rows) {
+          if (row && Object.hasOwn(studioSlots, row.slot) && row.file instanceof Blob
+              && studioTypes.includes(row.file.type) && row.file.size > 0 && row.file.size <= studioArtLimit
+              && (row.slot.endsWith(':work') || row.file.type === 'image/png')) files[row.slot] = row.file
+        }
+        publishStudioAppearance('ready', files)
+      }).catch(() => { studioRead = undefined; publishStudioAppearance('unavailable', {}) })
+      return studioRead
+    }
+    function subscribeStudioAppearance(listener) {
+      studioListeners.add(listener)
+      if (!studioRead) void readStudioAppearance()
+      return () => studioListeners.delete(listener)
+    }
+    const getStudioAppearance = () => studioAppearance
+    const useStudioAppearance = () => React.useSyncExternalStore(subscribeStudioAppearance, getStudioAppearance, () => initialStudioAppearance)
+    async function writeStudioAppearance(slot, file) {
+      await studioTransaction('readwrite', store => slot === null ? store.clear()
+        : file ? store.put({ slot, file }) : store.delete(slot))
+      const files = slot === null ? {} : { ...studioAppearance.files }
+      if (slot !== null) {
+        if (file) files[slot] = file
+        else delete files[slot]
+      }
+      publishStudioAppearance('ready', files)
+    }
+    async function validateStudioArt(file, still) {
+      if (!file || file.size <= 0 || file.size > studioArtLimit
+          || !studioTypes.includes(file.type) || (still && file.type !== 'image/png')) throw new Error('invalid image size or format')
+      const bytes = new Uint8Array(await (file.type === 'image/png' ? file : file.slice(0, 12)).arrayBuffer())
+      if (file.type === 'image/png') {
+        if (![137,80,78,71,13,10,26,10].every((byte, index) => bytes[index] === byte)) throw new Error('invalid PNG')
+        const view = new DataView(bytes.buffer)
+        let offset = 8, header = false, data = false, ended = false
+        while (offset + 12 <= bytes.length) {
+          const size = view.getUint32(offset)
+          if (size > bytes.length - offset - 12) throw new Error('invalid PNG chunk')
+          const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8))
+          if (!header && (type !== 'IHDR' || size !== 13)) throw new Error('invalid PNG header')
+          if (type === 'IHDR') header = true
+          if (still && ['acTL', 'fcTL', 'fdAT'].includes(type)) throw new Error('animated PNG rejected for still slot')
+          if (type === 'IDAT') data = true
+          offset += 12 + size
+          if (type === 'IEND') { ended = size === 0 && offset === bytes.length; break }
+        }
+        if (!ended || !data) throw new Error('incomplete PNG')
+      } else {
+        const magic = String.fromCharCode(...bytes)
+        if (file.type === 'image/gif' ? !/^GIF8[79]a/.test(magic)
+          : magic.slice(0, 4) !== 'RIFF' || magic.slice(8, 12) !== 'WEBP') throw new Error('invalid image signature')
+      }
+      const url = URL.createObjectURL(file)
+      try {
+        const image = new Image()
+        image.src = url
+        await image.decode()
+        const { naturalWidth: width, naturalHeight: height } = image
+        if (!width || !height || width > 4096 || height > 4096 || width * height > 8 * 1024 * 1024) throw new Error('invalid image dimensions')
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+    }
+    function StudioAppearanceSettings() {
+      const { status, files } = useStudioAppearance()
+      const [busy, setBusy] = React.useState(false)
+      const [message, setMessage] = React.useState('')
+      const [error, setError] = React.useState(false)
+      const pending = React.useRef(false)
+      async function save(slot, file) {
+        if (pending.current || status !== 'ready') return
+        pending.current = true
+        setBusy(true); setError(false); setMessage('')
+        try {
+          if (file) {
+            try { await validateStudioArt(file, !slot.endsWith(':work')) } catch {
+              setError(true)
+              setMessage(slot.endsWith(':work')
+                ? '请选择可读取且不超过 12 MiB 的 PNG、GIF 或 WebP（最长边 4096 像素，总像素不超过 8388608）。'
+                : '请选择可读取且不超过 12 MiB 的静态 PNG（最长边 4096 像素，总像素不超过 8388608）。')
+              return
+            }
+          }
+          await writeStudioAppearance(slot, file)
+          setMessage(file ? '素材已保存在本机。' : slot === null ? '已恢复默认外观。' : '已移除素材，将使用默认外观。')
+        } catch {
+          setError(true); setMessage('无法保存到本机。原设置未更改。')
+        } finally {
+          pending.current = false
+          setBusy(false)
+        }
+      }
+      return h('div', { className: 'dsh-runtime-settings' }, h('style', null, settingsCss),
+        h('style', null, '.dsh-runtime-settings [type=file] { max-width: 100%; min-width: 0; }'),
+        h('section', { className: 'rt-card', 'aria-label': 'AI 工作室角色外观' },
+          settingsHeader('AI 工作室 · 角色外观', '只改变工作室的显示，不改变执行器或模型。素材保存在当前浏览器或桌面宿主的本地存储，不上传。'),
+          h('p', { className: 'rt-note' }, '设置一次，后续任务共用。暂停动效或系统开启「减少动态效果」时使用角色静图；未配置素材时显示默认工位。'),
+          status === 'unavailable' && h('p', { role: 'alert' }, '当前窗口无法读取本机外观设置，工作室会使用默认外观。'),
+          status === 'unavailable' && h('button', { type: 'button', style: runButton, onClick: readStudioAppearance }, '重试读取外观设置'),
+          status === 'loading' && h('p', { role: 'status' }, '正在读取本机外观设置…'),
+          status === 'ready' && Object.entries(studioSlots).map(([slot, label]) => h('div', { key: slot, className: 'rt-role' },
+            h('label', { className: 'rt-stack' }, h('strong', null, label),
+              h('input', { type: 'file', disabled: busy, accept: slot.endsWith(':work') ? studioTypes.join(',') : 'image/png',
+                'aria-label': '选择' + label, onChange: event => {
+                  const input = event.currentTarget
+                  const file = input.files?.[0]
+                  input.value = ''
+                  if (file) void save(slot, file)
+                } })),
+            h('span', { className: 'rt-note' }, files[slot]?.name || (files[slot] ? '本机图片' : '默认')),
+            h('button', { type: 'button', style: runButton, disabled: busy || !files[slot], onClick: () => save(slot, null),
+              'aria-label': '清除' + label }, '清除'))),
+          status === 'ready' && h('button', { type: 'button', style: runButton, disabled: busy || !Object.keys(files).length, onClick: () => save(null, null) }, '恢复默认外观'),
+          message && h('p', { role: error ? 'alert' : 'status' }, message)))
+    }
+    function useStudioImage(file) {
+      const [art, setArt] = React.useState(null)
+      React.useEffect(() => {
+        if (!file) { setArt(null); return }
+        const url = URL.createObjectURL(file)
+        setArt({ file, url })
+        return () => URL.revokeObjectURL(url)
+      }, [file])
+      return art && art.file === file ? art : null
+    }
+
+    function RuntimeStudio({ status, active, latest, lastReadAt, readingFailed, running, verdict, taskKind, recentRole, terminalStatus, reviewBinding, duration, ready, guidance, onOpenEvidence, onEvidenceBlur, evidenceTriggerRef }) {
+      const [paused, setPaused] = React.useState(false)
+      const [selected, setSelected] = React.useState(null)
+      const [failedUrl, setFailedUrl] = React.useState(null)
+      const { files } = useStudioAppearance()
+      const motionQuery = '(prefers-reduced-motion: reduce)'
+      const [reducedMotion, setReducedMotion] = React.useState(window.matchMedia?.(motionQuery).matches ?? false)
+      React.useEffect(() => {
+        const preference = window.matchMedia?.(motionQuery)
+        if (!preference) return
+        const sync = () => setReducedMotion(preference.matches)
+        preference.addEventListener?.('change', sync)
+        sync()
+        return () => preference.removeEventListener?.('change', sync)
+      }, [])
+      // Only evidence-confirmed failure or completed + bound PASS can select terminal art.
+      const terminalKind = !running && terminalStatus === 'failed' ? 'failure'
+        : !running && terminalStatus === 'completed' && verdict === 'PASS' && reviewBinding === 'matched' ? 'success' : null
+      const readAge = Date.now() - lastReadAt
+      const stateReadFresh = running && !readingFailed && observedAt(lastReadAt) && readAge >= 0 && readAge < 15000
+      // The parent supplies a validated phase. A retained phase after a failed/stale read is historical only.
+      const recordedRole = Object.hasOwn(roleActivity, active?.role) ? active.role
+        : Object.hasOwn(roleActivity, recentRole) ? recentRole : null
+      const current = stateReadFresh && recordedRole === active?.role && Object.hasOwn(progressAdapters, active?.adapter) ? active : null
+      const animated = !!current && !paused && !reducedMotion
+      const stageNames = { worker: '执行阶段', reviewer: '原始审查阶段', inspector: '只读检查阶段' }
+      const currentLabel = current ? `${stageNames[current.role]} · 已派发 ${roleActivity[current.role].name} · ${progressAdapters[current.adapter]}` : null
+      const activityLabel = current && latest ? '已观测到本阶段活动 · 不代表命令仍在执行' : '仅确认派发 · 暂无可显示的新活动；不据此判断卡死'
+      const observationLabel = !running ? '已结束 · 无当前执行角色' : readingFailed ? '状态读取失败 · 当前阶段暂未获取'
+        : !stateReadFresh ? '当前阶段暂未获取 · 等待新的状态观测' : '当前阶段暂未获取'
+      const resultLabel = terminalStatus ? status : status === '已取消' ? '已取消（终态清单不可用）' : '暂未获取（终态清单不可用）'
+      // Last observed identity is context only, never a current execution/success claim.
+      const knownRole = recordedRole
+      const roles = taskKind === 'repository_inspection' ? ['inspector']
+        : taskKind === 'repository_change' ? ['worker', 'reviewer']
+        : knownRole === 'inspector' ? ['inspector']
+        : ['worker', 'reviewer'].includes(knownRole) ? ['worker', 'reviewer'] : []
+      const picked = selected && roles.includes(selected) ? selected : current?.role || knownRole
+      const isCurrent = !!current && picked === current.role
+      const still = !!current && (paused || reducedMotion)
+      const artSlot = terminalKind ?? (current ? current.role + (still ? ':still' : ':work') : null)
+      const art = useStudioImage(artSlot ? files[artSlot] : null)
+      const artwork = art?.url && art.url !== failedUrl ? art : null
+      const terminalArt = terminalKind ? artwork : null
+      const statusTone = running ? 'running'
+        : terminalStatus === 'failed' ? 'failed'
+        : terminalStatus === 'completed' ? 'completed' : 'neutral'
+      const statusIconPath = statusTone === 'completed' ? 'M3.5 9.5l3.5 3.5 7.5-8'
+        : statusTone === 'failed' ? 'M9 2.5L16 15H2z M9 7v3.5 M9 13h.01'
+        : statusTone === 'running' ? 'M16 9a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M9 5.5v3.5l2.5 1.5'
+        : 'M9 3l6 6-6 6-6-6z'
+      const durationText = Number.isFinite(duration) ? `${Math.round(duration / 1000)} 秒` : null
+      const terminalHeadline = terminalKind === 'success' ? '任务完成 · 原始审查 PASS（绑定已确认）'
+        : terminalKind === 'failure' ? '任务失败 · 不代表模型审查 FAIL'
+        : `任务结果：${resultLabel}`
+      const failureDetailsBlock = ready && terminalStatus === 'failed' && h('details', { className: 'run-studio-failure' },
+        h('summary', null, '查看失败详情'),
+        h('p', null, '任务结果：', resultLabel),
+        h('p', null, '原始审查：', verdict || '暂未获取'),
+        guidance && h('p', null, guidance))
+      return h('details', { className: 'run-studio', 'data-active': animated ? 'true' : 'false', 'data-status': statusTone },
+        h('summary', null,
+          h('span', { className: 'run-studio-mini', 'aria-hidden': true }, activityIcon(statusIconPath)),
+          h('span', { className: 'run-studio-summary' },
+            h('span', { className: 'run-studio-head-row' },
+              h('strong', null, 'AI 工作室'),
+              h('span', { className: 'run-studio-pill', role: 'status' },
+                status, !running && durationText ? ` · ${durationText}` : '')),
+            h('small', { className: 'run-studio-current run-studio-folded' }, currentLabel || observationLabel),
+            running && current && h('small', { className: 'run-studio-folded' }, latest ? `最近活动 · ${roleActivity[current.role].name}：${latest.message}` : '暂无可显示的新活动；不据此判断卡死'),
+            !running && h('small', { className: 'run-studio-folded' }, `任务结果：${resultLabel} · 原始审查：${verdict || '暂未获取'}`),
+            animated && h('small', { className: 'run-studio-folded' }, '近期已读取运行状态 · 非活动证明'))),
+        running ? h(React.Fragment, null,
+          h('div', { className: 'run-studio-primary', 'aria-live': 'polite' },
+            h('div', { className: 'run-studio-primary-head' },
+              h('strong', null, currentLabel || observationLabel),
+              durationText && h('span', { className: 'run-meta' }, `调用用时：${durationText}`)),
+            current && h('p', null, activityLabel)),
+          h('div', { className: 'run-studio-room' },
+            !roles.length && h('p', { role: 'status' }, '执行角色未知 · 暂无可靠角色记录'),
+            h('nav', { 'aria-label': '工作室阶段' }, ...roles.map(name => {
+              const isCurrentRole = current?.role === name
+              const roleImage = isCurrentRole ? artwork : null
+              const badgeText = isCurrentRole
+                ? `● 当前观测阶段${paused ? '（静图）' : ''}`
+                : knownRole === name ? '最近记录角色 · 非当前执行状态' : '未在此视图确认'
+              const selectionText = picked === name
+                ? (isCurrentRole ? '正在查看' : '正在查看（非当前阶段）')
+                : '点击查看'
+              return h('button', {
+                type: 'button', key: name, className: 'run-studio-station', 'aria-pressed': picked === name,
+                'data-current': isCurrentRole ? 'true' : 'false',
+                onClick: () => setSelected(name),
+              }, h('span', { className: 'run-studio-stage', 'aria-hidden': true }, roleImage
+                ? h('img', { key: roleImage.url, src: roleImage.url, alt: '',
+                    onError: () => setFailedUrl(roleImage.url) })
+                : h('span', { className: 'run-studio-desk', 'aria-hidden': true })),
+                h('strong', null, roleActivity[name].name),
+                h('small', { className: 'run-studio-role-badge' }, badgeText),
+                h('small', { className: 'run-studio-selection' }, selectionText))
+            })),
+            h('small', { className: 'run-studio-room-note' }, '蓝边为当前观测阶段；虚线框仅切换查看对象，不会派发任务')),
+          h('div', { className: 'run-studio-info', 'aria-live': 'polite' },
+            !isCurrent && h('p', null, '此工位没有当前可展示的观测；不据此推断未执行或已通过。'),
+            recordedRole && latest && h('p', null, current ? `${roleActivity[recordedRole].name} 最近活动：` : `上次活动 · ${roleActivity[recordedRole].name}：`, latest.message, ' · ', clockTime(latest.atMs)),
+            observedAt(lastReadAt) ? h('p', null, readingFailed ? '状态最后成功读取（上次记录）：' : '状态最后成功读取：', clockTime(lastReadAt))
+              : h('p', null, '未记录状态最后成功读取时间；无法计算多久未收到状态。')),
+          current && h('div', { className: 'run-studio-controls' },
+            h('button', { type: 'button', onClick: () => setPaused(value => !value), 'aria-pressed': paused }, paused ? '恢复动效' : '暂停动效'),
+            h('small', null, paused && artwork ? '已切至工作静图 · 仅控制外观，不暂停任务' : '仅控制外观，不暂停任务')))
+        : h('div', { className: 'run-studio-terminal', 'aria-live': 'polite' },
+            terminalArt && h('img', { className: 'run-studio-terminal-art', src: terminalArt.url,
+              alt: terminalKind === 'success' ? '任务完成且审查 PASS 的私人静态外观' : '任务失败的私人静态外观',
+              onError: () => setFailedUrl(terminalArt.url) }),
+            h('div', { className: 'run-studio-terminal-body' },
+              h('strong', null, terminalHeadline),
+              h('div', { className: 'run-studio-terminal-meta' },
+                h('span', null, '原始审查：', verdict || '暂未获取'),
+                durationText && h('span', null, '调用用时：', durationText),
+                knownRole && h('span', null, `最近记录角色：${roleActivity[knownRole].name}（历史记录）`),
+                observedAt(lastReadAt) && h('span', null, '最后读取：', clockTime(lastReadAt))),
+              ready && h('div', { className: 'run-studio-actions' },
+                h('button', { type: 'button', ref: evidenceTriggerRef, className: terminalStatus === 'failed' ? 'run-studio-btn-primary' : undefined, onBlur: onEvidenceBlur, onClick: onOpenEvidence }, '查看证据'),
+                ready.relocation && h('span', { className: 'run-meta' }, '历史证据副本')),
+              failureDetailsBlock,
+              ready && terminalStatus !== 'failed' && guidance && h('p', { className: 'run-meta', style: { marginTop: 6 } }, guidance))),
+        h('details', { className: 'run-studio-options' }, h('summary', null, '状态与动效说明'),
+          h('p', null, '角色与外观仅作视觉提示；实际模型身份以证据记录为准，未记录时暂未获取。动效仅表示近期读到运行状态，不证明 CLI 有新活动或任务正常推进。调用用时不是未收到状态的时长。'),
+          h('p', null, '完成与失败以任务记录为准；无记录不推断成功。原始活动、审查与证据入口仍保留在任务卡片中。')),
+        artwork === null && art && h('p', { role: 'status' }, '角色素材无法显示，已使用默认外观。'))
+    }
+
     function RuntimeRunCard({ id, props }) {
       const [state, setState] = React.useState('waiting')
       const [open, setOpen] = React.useState(false)
@@ -1298,6 +1671,8 @@ window.__ModuleLoader__.load({
       const [previewExpanded, setPreviewExpanded] = React.useState(null)
       const dialogRef = React.useRef(null)
       const triggerRef = React.useRef(null)
+      const collapsedTriggerRef = React.useRef(null)
+      const lastTriggerRef = React.useRef(null)
       const activityRef = React.useRef(null)
       const retryRef = React.useRef(null)
       const contentRef = React.useRef(null)
@@ -1416,10 +1791,10 @@ window.__ModuleLoader__.load({
       const runningCard = state === 'waiting'
       const readingFailed = runningCard && live?.readFailed === true
       const lastReadAt = live?.lastReadAt
-      const phase = runningCard && live?.progress?.phase
-      const active = phase && observedAt(phase.atMs) && Object.hasOwn(roleActivity, phase.role)
+      const phase = live?.progress?.phase
+      const observedPhase = phase && observedAt(phase.atMs) && Object.hasOwn(roleActivity, phase.role)
         && Object.hasOwn(progressAdapters, phase.adapter) ? phase : null
-      const role = active && roleActivity[active.role]
+      const active = runningCard ? observedPhase : null
       const latest = runningCard ? liveActivity(live?.progress, active) : null
       const status = ready ? labelFor(runStatuses, manifest.status)
         : runningCard ? readingFailed ? '读取状态失败' : lastReadAt ? '运行中'
@@ -1508,7 +1883,9 @@ window.__ModuleLoader__.load({
       }
       const close = () => {
         dialogRef.current?.close()
-        triggerRef.current?.focus({ preventScroll: true })
+        const target = [lastTriggerRef.current, collapsedTriggerRef.current, triggerRef.current]
+          .find(control => control?.isConnected && control.getClientRects().length > 0)
+        target?.focus({ preventScroll: true })
         setOpen(false)
       }
       const stats = [['任务状态', status], ['模型审查判决', reviewVerdict],
@@ -1520,53 +1897,36 @@ window.__ModuleLoader__.load({
         ['追加复核', extra[0], extra[1], 'audit'],
         ['证据缺口', gaps.length ? `${gaps.length} 项限制或待核对` : '已读取终态清单', gaps.length ? gaps.slice(0, 2).join('；') : '清单可读不代表全部原始材料已独立核验。', 'audit'],
       ]
-      return h('div', { 'data-tool': 'dsh_runtime', className: 'dsh-runtime-card' },
+      const cardStatusTone = runningCard ? 'running'
+        : manifest?.status === 'failed' ? 'failed'
+        : manifest?.status === 'completed' ? 'completed' : 'neutral'
+      const onEvidenceBlur = event => {
+        if (!activityRef.current?.contains(event.relatedTarget)) setActivityFocused(false)
+      }
+      const openEvidence = event => {
+        lastTriggerRef.current = event?.currentTarget ?? null
+        setActivityFocused(false)
+        setSupplemental(null)
+        setTab(guidance || manifest?.status !== 'completed' ? 'audit' : 'trajectory')
+        setOpen(true)
+      }
+      return h('div', { 'data-tool': 'dsh_runtime', 'data-status': cardStatusTone, className: 'dsh-runtime-card' },
         h('style', null, activityCss),
-        h('div', { className: 'run-head' },
-          h('strong', null, 'DSH Runtime'),
-          h('div', { className: 'run-status' },
-            runningCard && (readingFailed
-              ? activityIcon('M3 9a8 8 0 0 1 12 0 M6 12a4 4 0 0 1 6 0 M3 3l12 12')
-              : lastReadAt && activityIcon('M16 9a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M8 9h2')),
-            h('span', { role: 'status' }, status),
-            ready && h('span', null, ` · ${Math.round(duration / 1000)} 秒`),
-            ready?.relocation && h('span', null, ' · 历史证据副本')),
-          ready && h('button', { type: 'button', ref: triggerRef, style: runButton,
-            onBlur: event => {
-              if (!activityRef.current?.contains(event.relatedTarget)) setActivityFocused(false)
-            },
-            onClick: () => {
-              setActivityFocused(false)
-              setSupplemental(null)
-              setTab(guidance || manifest.status !== 'completed' ? 'audit' : 'trajectory')
-              setOpen(true)
-            },
-          }, '查看证据')),
-        ready && h('p', { style: { fontSize: 12, margin: '4px 0' } }, `模型审查判决：${reviewVerdict}`),
-        ready && guidance && h('p', { style: { fontSize: 12, margin: '4px 0' } }, guidance),
-        runningCard && id && h('div', { className: 'run-phase' },
-          role && activityIcon(role.icon),
-          h('div', { className: 'run-phase-text', 'aria-live': 'polite' },
-            role ? h(React.Fragment, null,
-              h('strong', null, readingFailed ? '上次记录 · ' + role.label : role.label),
-              h('div', { className: 'run-meta' }, `已派发 ${role.name} · ${progressAdapters[active.adapter]}`))
-              : lastReadAt && !readingFailed ? '阶段未记录' : null),
-          duration !== null && h('span', { className: 'run-meta' },
-            readingFailed ? '上次记录的调用用时 ' : '调用已用时 ',
-            h('time', { dateTime: `PT${Math.round(duration / 1000)}S` }, `${Math.round(duration / 1000)} 秒`))),
-        runningCard && id && (latest || lastReadAt) && h('div', { className: 'run-observation', 'data-recent': latest && !readingFailed ? '' : undefined },
-          activityIcon(latest ? 'M2 9h4l2-4 2 8 2-4h4' : 'M5 9h8'),
-          h('div', { className: 'run-observation-text' },
-            latest ? h(React.Fragment, null,
-              h('span', { className: 'run-meta' }, readingFailed ? '上次活动 · ' : '最近活动 · ', latest.adapter),
-              h('div', null, h('strong', null, latest.message)))
-              : readingFailed ? null : '暂无可显示的新活动')),
+        h(RuntimeStudio, { key: `${props.sessionId}:${id ?? 'pending'}`, status, active, latest, lastReadAt, readingFailed, running: runningCard, verdict: reviewVerdict, taskKind: manifest?.task_kind, recentRole: observedPhase?.role, terminalStatus: manifest?.status, reviewBinding: manifest?.verification.invocation_binding, duration, ready, guidance, onOpenEvidence: openEvidence, onEvidenceBlur, evidenceTriggerRef: triggerRef }),
+        ready && h('div', { className: 'run-collapsed-bar' },
+          manifest.status === 'failed' && h('details', { className: 'run-studio-failure' },
+            h('summary', null, '查看失败详情'),
+            h('p', null, '任务结果：', status),
+            h('p', null, '原始审查：', reviewVerdict),
+            guidance && h('p', null, guidance)),
+          h('button', { type: 'button', ref: collapsedTriggerRef, style: runButton, onBlur: onEvidenceBlur, onClick: openEvidence }, '查看证据'),
+          manifest.status !== 'failed' && guidance && h('span', { className: 'run-meta' }, guidance)),
         showActivity && h('details', { className: 'run-detail', key: 'activity', ref: activityRef,
           onToggle: event => setHistoryExpanded(event.currentTarget.open),
           onFocus: () => setActivityFocused(true),
           onBlur: event => {
-            // Keep the layout stable while pointer focus moves to the evidence button before click.
-            if (triggerRef.current && event.relatedTarget === triggerRef.current) return
+            // Keep the layout stable while pointer focus moves to an evidence button before click.
+            if (event.relatedTarget && (event.relatedTarget === triggerRef.current || event.relatedTarget === collapsedTriggerRef.current)) return
             if (!event.currentTarget.contains(event.relatedTarget)) setActivityFocused(false)
           },
         }, h('summary', null,
@@ -1639,7 +1999,7 @@ window.__ModuleLoader__.load({
           const mirror = child.configForms.describe()
           child.slots.inject('plugins.bundle.config', () => child.slots.register({
             name: 'plugins.bundle.config', key: '@dsh-runtime/harness-plugin',
-          }, () => h(RoleDefaults, { form, mirror })))
+          }, () => h(React.Fragment, null, h(StudioAppearanceSettings), h(RoleDefaults, { form, mirror }))))
         })
       },
     }
