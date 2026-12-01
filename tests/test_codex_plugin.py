@@ -429,6 +429,7 @@ def test_unsupported_model_failure_is_actionable_without_raw_message(
         "Codex model is not supported by this account"
     )
     assert "sensitive request detail" not in result.error
+    assert result.codex_app_server_spawn_failed is False
 
 
 def test_missing_codex_executable_is_bounded_failure(tmp_path: Path) -> None:
@@ -443,6 +444,7 @@ def test_missing_codex_executable_is_bounded_failure(tmp_path: Path) -> None:
     assert result.success is False
     assert result.stop_reason is StopReason.FAILED
     assert result.error == "Codex bounded invocation failed: Codex app-server startup failed"
+    assert result.codex_app_server_spawn_failed is True
 
 
 def test_executor_timeout_cleans_up_codex_process(tmp_path: Path, monkeypatch) -> None:

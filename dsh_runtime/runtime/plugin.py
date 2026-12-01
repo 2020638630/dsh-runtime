@@ -37,6 +37,7 @@ class PluginResult:
     reported_model: str | None = None
     # Adapter observation, distinct from the model report and invocation success.
     inspection_evidence_observed: bool = False
+    codex_app_server_spawn_failed: bool = False
 
 
 class Plugin(Protocol):

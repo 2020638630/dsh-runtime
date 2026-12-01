@@ -451,6 +451,16 @@ test('review wording separates proven non-dispatch, invoked failures and old unk
   assert.match(invoked, /不代表 CLI 已成功启动或审查已完成/u)
   assert.match(invoked, /审查调用绑定：证据不匹配或校验失败/u)
   assert.match(invoked, /原始判决：无法确认/u)
+  const observedStartupFailure = { ...failed, review_execution: {
+    ...execution('invoked', 'reviewer_invocation_recorded'), detail: 'codex_app_server_spawn_failed' } }
+  assert.match(draw(observedStartupFailure), /审查未能完成：Codex 审查进程未能启动/u)
+  assert.match(draw(observedStartupFailure), /原始判决：无法确认/u)
+  assert.doesNotMatch(draw(observedStartupFailure), /审查发现问题|证据不匹配或校验失败/u)
+  for (const patch of [{ audit: { status: 'unavailable' } },
+    { verification: { verdict: 'FAIL', invocation_binding: 'matched' } },
+    { verification: { verdict: 'UNAVAILABLE', invocation_binding: 'missing' } },
+    { review_execution: { ...observedStartupFailure.review_execution, version: 2 } },
+  ]) assert.doesNotMatch(draw({ ...observedStartupFailure, ...patch }), /审查进程未能启动/u)
 
   for (const metadata of [undefined, execution('unknown', 'insufficient_bound_evidence'),
     execution('not_started', 'invalid-reason'), { ...execution('not_started', 'worker_terminated_before_review'), version: 2 }]) {

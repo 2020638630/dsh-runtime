@@ -36,6 +36,7 @@ class InvocationEvidence:
     cleanup_ok: bool = False
     output_bytes: int | None = None
     output_sha256: str | None = None
+    codex_app_server_spawn_failed: bool = False
 
 
 @dataclass(frozen=True)

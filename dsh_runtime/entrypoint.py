@@ -122,10 +122,10 @@ def _serialize_task(task: TaskState) -> dict[str, Any]:
             "task_id": task.task_id, "workspace_id": task.workspace_id,
         }
         if task.invocation_evidence is not None:
-            payload["invocation_evidence"] = {
-                **identity,
-                **asdict(task.invocation_evidence),
-            }
+            invocation = asdict(task.invocation_evidence)
+            if not invocation["codex_app_server_spawn_failed"]:
+                invocation.pop("codex_app_server_spawn_failed")
+            payload["invocation_evidence"] = {**identity, **invocation}
         if task.model_observations:
             entries = [asdict(observation) for observation in task.model_observations]
             includes_codebuddy = any(entry["adapter"] == "codebuddy" for entry in entries)

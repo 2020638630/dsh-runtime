@@ -747,6 +747,7 @@ class CodexPlugin:
         trace_error: str | None = None
         trace_capture_error: str | None = None
         cancelled = False
+        app_server_spawn_failed = False
         result: PluginResult | None = None
         reasoning = params.get("reasoning")
         if not isinstance(reasoning, str):
@@ -794,6 +795,7 @@ class CodexPlugin:
                 )
 
         try:
+            env = self._environment()
             try:
                 # Popen itself is synchronous and short-lived. Keeping it in
                 # this coroutine avoids a cancellable worker thread creating a
@@ -804,9 +806,10 @@ class CodexPlugin:
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE if trace is not None else subprocess.DEVNULL,
-                    env=self._environment(),
+                    env=env,
                 )
-            except (FileNotFoundError, OSError) as exc:
+            except OSError as exc:
+                app_server_spawn_failed = True
                 raise _CodexProtocolError("Codex app-server startup failed") from exc
 
             if trace is not None:
@@ -858,7 +861,10 @@ class CodexPlugin:
                 "Codex workspace cwd is invalid",
             }:
                 diagnostic = f"Codex bounded invocation failed: {diagnostic}"
-            result = PluginResult(success=False, error=diagnostic)
+            result = PluginResult(
+                success=False, error=diagnostic,
+                codex_app_server_spawn_failed=app_server_spawn_failed,
+            )
         finally:
             if session is not None:
                 await session.dispose(self.cleanup_grace_seconds)
