@@ -142,7 +142,12 @@ function reviewExecution(
   if (task.iteration === 2 && evidence.invocation_index === 2
     && evidence.role === 'reviewer' && evidence.adapter === expectedReviewer
     && evidence.allow_workspace_write === false) {
-    return { ...unknown, status: 'invoked', reason: 'reviewer_invocation_recorded' }
+    const spawnFailed = expectedReviewer === 'codex' && evidence.codex_app_server_spawn_failed === true
+      && task.status === 'failed' && evidence.stop_reason === 'failed' && evidence.success === false
+      && evidence.cleanup_ok === true && evidence.output_bytes === null && evidence.output_sha256 === null
+      && task.result === null
+    return { ...unknown, status: 'invoked', reason: 'reviewer_invocation_recorded',
+      ...(spawnFailed ? { detail: 'codex_app_server_spawn_failed' } : {}) }
   }
   if (task.iteration === 1 && evidence.invocation_index === 1
     && evidence.role === 'worker' && evidence.adapter === expectedWorker

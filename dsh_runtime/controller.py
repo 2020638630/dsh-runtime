@@ -130,6 +130,12 @@ class DSHController:
                     stop_reason=result.stop_reason.value if result.stop_reason else None,
                     success=result.success,
                     cleanup_ok=result.cleanup_error is None,
+                    codex_app_server_spawn_failed=(
+                        invocation == ("reviewer", "codex", 2)
+                        and result.codex_app_server_spawn_failed is True
+                        and not result.success and result.stop_reason is StopReason.FAILED
+                        and result.cleanup_error is None and result.output is None
+                    ),
                     output_bytes=len(output_bytes) if output_bytes is not None else None,
                     output_sha256=(
                         hashlib.sha256(output_bytes).hexdigest()

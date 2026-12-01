@@ -661,7 +661,15 @@ window.__ModuleLoader__.load({
       return 'unknown'
     }
 
+    function reviewerAppServerSpawnFailed(manifest) {
+      return reviewExecutionStatus(manifest) === 'invoked' && manifest.status === 'failed'
+        && manifest.verification?.verdict === 'UNAVAILABLE'
+        && manifest.verification.invocation_binding === 'invalid'
+        && manifest.review_execution.detail === 'codex_app_server_spawn_failed'
+    }
+
     function reviewExecutionLabel(manifest) {
+      if (reviewerAppServerSpawnFailed(manifest)) return '审查未能完成：Codex 审查进程未能启动'
       return { not_applicable: '不适用', not_started: '未执行：Worker 阶段终止',
         invoked: '已发起审查调用；不代表 CLI 已成功启动或审查已完成',
         unknown: '执行情况未记录，无法仅据此判断是否发起审查' }[reviewExecutionStatus(manifest)]
@@ -671,6 +679,7 @@ window.__ModuleLoader__.load({
       const execution = reviewExecutionStatus(manifest)
       if (execution === 'not_applicable') return '不适用'
       if (execution === 'not_started') return '未建立（没有 Reviewer 调用）'
+      if (reviewerAppServerSpawnFailed(manifest)) return '已记录审查调用；进程未启动，无输出可校验'
       const binding = manifest.verification?.invocation_binding
       if (binding === 'invalid') return execution === 'invoked'
         ? '证据不匹配或校验失败' : '校验未通过；无法区分未执行与绑定不匹配'
@@ -691,6 +700,9 @@ window.__ModuleLoader__.load({
       const execution = reviewExecutionStatus(manifest)
       if (execution === 'not_started') {
         return '原始审查未执行：Worker 阶段终止，没有形成审查判决。请先查看任务失败信息并核对「文件变更」。'
+      }
+      if (reviewerAppServerSpawnFailed(manifest)) {
+        return '审查未能完成：Codex 审查进程未能启动。请查看「审查与证据」，并核对「文件变更」。'
       }
       const reason = binding === 'missing' ? '缺少审查调用记录'
         : binding === 'invalid' ? '审查调用证据未通过绑定校验' : '现有证据无法形成有效的审查判决'
@@ -770,6 +782,7 @@ window.__ModuleLoader__.load({
       if (manifest.task_kind !== 'repository_inspection') {
         gaps.push('原始审查的受审快照绑定未记录')
         if (reviewExecutionStatus(manifest) === 'not_started') gaps.push('Worker 阶段终止，原始审查未执行')
+        else if (reviewerAppServerSpawnFailed(manifest)) gaps.push('审查进程未启动，未产生可校验输出')
         else if (manifest.verification.invocation_binding !== 'matched') gaps.push('原始审查调用绑定未确认')
         if (!manifest.verification.evidence_text) gaps.push('缺少原始审查原文')
         if (manifest.verification.evidence_truncated === true) gaps.push('原始审查原文仅保留部分')

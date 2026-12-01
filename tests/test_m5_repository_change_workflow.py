@@ -381,3 +381,29 @@ def test_codebuddy_timeout_cleanup_error_remains_observable(
         and "deterministic cleanup failure" in record.getMessage()
         for record in caplog.records
     )
+
+
+def test_reviewer_process_creation_failure_is_bound_without_a_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_codebuddy(self, ctx, params):
+        return PluginResult(success=True, output="Worker output, not a review")
+
+    monkeypatch.setenv("DSH_RUNTIME_RUN_ID", "dsh-runtime-test")
+    monkeypatch.setenv("DSH_RUNTIME_INVOCATION_EVIDENCE", "1")
+    with (
+        patch.object(CodeBuddyPlugin, "execute", new=fake_codebuddy),
+        patch("dsh_runtime.plugins.codex._default_command",
+              return_value=(str(tmp_path / "missing-codex"),)),
+    ):
+        controller = _controller_for(tmp_path)
+        task = asyncio.run(controller.run(build_repository_change_task("change", "workspace.m5")))
+
+    evidence = _serialize_task(task)["invocation_evidence"]
+    assert task.status is TaskStatus.FAILED
+    assert task.last_invocation_result == "Worker output, not a review"
+    assert task.result is None
+    assert evidence["role"] == "reviewer" and evidence["invocation_index"] == 2
+    assert evidence["allow_workspace_write"] is False
+    assert evidence["codex_app_server_spawn_failed"] is True
+    assert evidence["output_sha256"] is None

@@ -546,6 +546,29 @@ test('missing, stale or misbound Worker evidence cannot prove review was not sta
   }
 })
 
+test('only a bound Codex process creation failure publishes startup detail', async () => {
+  const invocation = { ...completedReview('', 'codex'), stop_reason: 'failed', success: false,
+    output_bytes: null, output_sha256: null, codex_app_server_spawn_failed: true }
+  const cases = [
+    [{}, {}, true, false, true],
+    [{ codex_app_server_spawn_failed: 'true' }, {}, true, false, false],
+    [{ cleanup_ok: false }, {}, true, false, false],
+    [{ adapter: 'api_agent' }, {}, true, true, false],
+    [{}, { last_invocation_result: 'first-stage output' }, true, false, true],
+    [{}, { result: 'unexpected final result' }, true, false, false],
+    [{}, {}, false, false, false],
+    [{ run_id: 'other' }, {}, true, false, false],
+  ] as const
+  for (const [evidencePatch, taskPatch, settledAudit, expectedApiReviewer, expected] of cases) {
+    const manifest = await changeManifest(emptyReviewTraceDir(), 2, 'codebuddy', {
+      settledAudit, expectedApiReviewer,
+      task: { status: 'failed', result: null, invocation_evidence: { ...invocation, ...evidencePatch }, ...taskPatch },
+    })
+    assert.equal(manifest.review_execution.detail, expected ? 'codex_app_server_spawn_failed' : undefined)
+    assert.equal(manifest.verification.verdict, 'UNAVAILABLE')
+  }
+})
+
 test('review invocation is separate from startup success, output binding and model verdict', async () => {
   for (const adapter of ['codex', 'api_agent'] as const) {
     const output = 'checked\nDSH_VERIFICATION: PASS'
