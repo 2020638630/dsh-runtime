@@ -120,6 +120,7 @@ async function checkRunningCard(stopReason: string, terminalLabel: string): Prom
   assert.match(textOf(tree), /执行阶段[\s\S]*Worker · Codex[\s\S]*调用用时：20 秒/u)
   assert.equal(nodes(tree).find(node => node.props?.role === 'status')?.children.join(''), '运行中')
   assert.match(textOf(tree), /命令执行 · 已完成/u)
+  assert.match(textOf(tree), /可等待下一次状态更新/u)
   const details = nodes(tree).find(node => node.props?.key === 'activity')
   assert.equal(details?.props?.open, undefined)
   assert.match(textOf(details), /查看最近活动[\s\S]*活动观测时间[\s\S]*状态最后成功读取时间/u)
@@ -131,7 +132,8 @@ async function checkRunningCard(stopReason: string, terminalLabel: string): Prom
   await tick()
   tree = draw()
   assert.match(textOf(tree), /读取状态失败[\s\S]*当前阶段暂未获取[\s\S]*重连只能补回活动窗口内仍保留的记录/u)
-  assert.doesNotMatch(textOf(tree), /运行失败/u)
+  assert.doesNotMatch(textOf(tree), /运行失败|可等待下一次状态更新/u)
+  assert.match(textOf(tree), /打开「查看最近活动」重新读取/u)
   const retry = nodes(tree).find(node => node.children.includes('重新读取'))
   assert.ok(retry)
   const activityRef = nodes(tree).find(node => node.props?.key === 'activity')?.props?.ref as { current: unknown }
@@ -146,7 +148,8 @@ async function checkRunningCard(stopReason: string, terminalLabel: string): Prom
   await tick()
   assert.match(textOf(draw()), new RegExp(terminalLabel + '[\\s\\S]*终态清单缺失[\\s\\S]*查看证据状态', 'u'))
   assert.match(textOf(draw()), /查看最近活动/u)
-  assert.doesNotMatch(textOf(draw()), /命令执行/u)
+  assert.match(textOf(draw()), /结果暂未确认 · 查看证据状态/u)
+  assert.doesNotMatch(textOf(draw()), /命令执行|无需操作/u)
   assert.equal(timer, undefined)
   lateTick?.()
   await flush()
@@ -267,7 +270,7 @@ type MissingEvidence = 'aborted' | 'error' | 'ended'
 function renderTree(tab: string, changes: Record<string, unknown>, scope?: Record<string, unknown>,
   relocation?: { status: 'verified_copy'; createdAt: string }, modelObservations?: unknown,
   terminal?: Record<string, unknown> | MissingEvidence, diff = 'patch text', navigator?: object,
-  supplemental?: unknown): Element {
+  supplemental?: unknown, expandStudio = false): Element {
   const react = {
     createElement,
     useState: (() => {
@@ -289,7 +292,7 @@ function renderTree(tab: string, changes: Record<string, unknown>, scope?: Recor
     })(),
     useEffect: () => {},
   }
-  const view = loadViews(react, undefined, {}, navigator).get('tool.call.toolview')!
+  const view = loadViews(react, undefined, {}, navigator, {}, expandStudio).get('tool.call.toolview')!
   return view(startedProps) as Element
 }
 
@@ -303,6 +306,41 @@ function render(...args: Parameters<typeof renderTree>): string {
   visit(renderTree(...args))
   return strings.join('\n')
 }
+
+test('folded Studio recommends only steps supported by the current evidence', () => {
+  const changes = { added_files: [], modified_files: [], deleted_files: [] }
+  const ready = (status: string, verdict: string, invocation_binding: string) => ({
+    status, verification: { verdict, invocation_binding, evidence_text: 'raw reviewer evidence' },
+  })
+  const confirmedStartup = {
+    ...ready('failed', 'UNAVAILABLE', 'invalid'),
+    review_execution: { version: 1, status: 'invoked', reason: 'reviewer_invocation_recorded',
+      source: 'runtime_invocation_evidence', detail: 'codex_app_server_spawn_failed' },
+  }
+  const cases = [
+    [ready('completed', 'PASS', 'matched'), '无需操作', 'done'],
+    [ready('completed', 'PASS', 'invalid'), '查看证据，确认验收结果', 'check'],
+    [{ ...ready('completed', 'UNAVAILABLE', 'missing'), task_kind: 'repository_inspection' }, '无需操作', 'done'],
+    [ready('failed', 'FAIL', 'matched'), '未通过验收 · 查看失败详情', 'check'],
+    [confirmedStartup, '审查进程未能启动 · 查看失败详情', 'check'],
+    [{ ...confirmedStartup, audit: { status: 'unavailable' } }, '未通过验收 · 查看失败详情', 'check'],
+    [ready('timed_out', 'UNAVAILABLE', 'invalid'), '查看证据，确认验收结果', 'check'],
+    ['aborted', '结果暂未确认 · 查看证据状态', 'check'],
+  ] as const
+  for (const [terminal, label, kind] of cases) {
+    const tree = renderTree('audit', changes, undefined, undefined, undefined, terminal,
+      undefined, undefined, undefined, true)
+    const studio = nodes(tree).find(node => node.type === 'details' && node.props?.className === 'run-studio')
+    assert.ok(studio)
+    assert.equal(studio.props?.open, undefined)
+    const summary = studio.children[0] as Element
+    const next = nodes(summary).find(node => node.props?.['data-next'])
+    assert.equal(next?.props?.['data-next'], kind)
+    assert.equal(textOf(next), label)
+    assert.doesNotMatch(textOf(summary), /原始审查|原始判决|raw reviewer evidence/u)
+    assert.equal(nodes(summary).filter(node => node.type === 'button').length, 0)
+  }
+})
 
 test('drawer separates model verdict from bounded snapshot and uncertain attribution', () => {
   const changes = {

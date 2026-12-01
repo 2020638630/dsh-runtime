@@ -1081,6 +1081,7 @@ window.__ModuleLoader__.load({
       .dsh-runtime-card .run-studio-summary { min-width: 0; overflow-wrap: anywhere; }
       .dsh-runtime-card .run-studio-summary small { display: block; margin-top: 4px; font-size: 12px; color: var(--run-muted); }
       .dsh-runtime-card .run-studio-summary .run-studio-current { color: var(--run-text); }
+      .dsh-runtime-card .run-studio-summary .run-studio-next[data-next=check] { color: var(--run-text); font-weight: 600; }
       .dsh-runtime-card .run-studio-mini { flex: 0 0 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: var(--run-tone-bg); color: var(--run-tone); border: 1px solid var(--run-tone-border); }
       .dsh-runtime-card .run-studio[data-active=true] > summary .run-studio-mini { animation: rt-studio-breathe 2s ease-in-out infinite; }
       @keyframes rt-studio-breathe { 50% { transform: translateY(-3px); } }
@@ -1540,7 +1541,7 @@ window.__ModuleLoader__.load({
       return art && art.file === file ? art : null
     }
 
-    function RuntimeStudio({ status, active, latest, lastReadAt, readingFailed, running, verdict, taskKind, recentRole, terminalStatus, reviewBinding, duration, ready, guidance, onOpenEvidence, onEvidenceBlur, evidenceTriggerRef }) {
+    function RuntimeStudio({ status, active, latest, lastReadAt, readingFailed, canRetry, running, verdict, taskKind, recentRole, terminalStatus, reviewBinding, reviewerStartupFailed, duration, ready, guidance, onOpenEvidence, onEvidenceBlur, evidenceTriggerRef }) {
       const [paused, setPaused] = React.useState(false)
       const [selected, setSelected] = React.useState(null)
       const [failedUrl, setFailedUrl] = React.useState(null)
@@ -1595,6 +1596,16 @@ window.__ModuleLoader__.load({
       const terminalHeadline = terminalKind === 'success' ? '任务完成 · 原始审查 PASS（绑定已确认）'
         : terminalKind === 'failure' ? '任务失败 · 不代表模型审查 FAIL'
         : `任务结果：${resultLabel}`
+      // Suggestions only: polling and role observation do not tell us whether a tool is still active.
+      const next = running ? readingFailed
+        ? { kind: 'check', text: canRetry ? '打开「查看最近活动」重新读取' : '暂时读不到状态，请查看最近活动' }
+        : { kind: 'wait', text: '可等待下一次状态更新' }
+        : !ready ? { kind: 'check', text: '结果暂未确认 · 查看证据状态' }
+        : reviewerStartupFailed ? { kind: 'check', text: '审查进程未能启动 · 查看失败详情' }
+        : terminalStatus === 'failed' ? { kind: 'check', text: '未通过验收 · 查看失败详情' }
+        : terminalStatus === 'completed' && (taskKind === 'repository_inspection' || terminalKind === 'success')
+          ? { kind: 'done', text: '无需操作' }
+          : { kind: 'check', text: '查看证据，确认验收结果' }
       const failureDetailsBlock = ready && terminalStatus === 'failed' && h('details', { className: 'run-studio-failure' },
         h('summary', null, '查看失败详情'),
         h('p', null, '任务结果：', resultLabel),
@@ -1608,10 +1619,10 @@ window.__ModuleLoader__.load({
               h('strong', null, 'AI 工作室'),
               h('span', { className: 'run-studio-pill', role: 'status' },
                 status, !running && durationText ? ` · ${durationText}` : '')),
-            h('small', { className: 'run-studio-current run-studio-folded' }, currentLabel || observationLabel),
-            running && current && h('small', { className: 'run-studio-folded' }, latest ? `最近活动 · ${roleActivity[current.role].name}：${latest.message}` : '暂无可显示的新活动；不据此判断卡死'),
-            !running && h('small', { className: 'run-studio-folded' }, `任务结果：${resultLabel} · 原始审查：${verdict || '暂未获取'}`),
-            animated && h('small', { className: 'run-studio-folded' }, '近期已读取运行状态 · 非活动证明'))),
+            running && h('small', { className: 'run-studio-current run-studio-folded' }, currentLabel || observationLabel),
+            h('small', { className: 'run-studio-next run-studio-folded', 'data-next': next.kind }, next.text),
+            running && current && latest && h('small', { className: 'run-studio-folded' },
+              `最近活动 · ${roleActivity[current.role].name}：${latest.message}`))),
         running ? h(React.Fragment, null,
           h('div', { className: 'run-studio-primary', 'aria-live': 'polite' },
             h('div', { className: 'run-studio-primary-head' },
@@ -1925,7 +1936,7 @@ window.__ModuleLoader__.load({
       }
       return h('div', { 'data-tool': 'dsh_runtime', 'data-status': cardStatusTone, className: 'dsh-runtime-card' },
         h('style', null, activityCss),
-        h(RuntimeStudio, { key: `${props.sessionId}:${id ?? 'pending'}`, status, active, latest, lastReadAt, readingFailed, running: runningCard, verdict: reviewVerdict, taskKind: manifest?.task_kind, recentRole: observedPhase?.role, terminalStatus: manifest?.status, reviewBinding: manifest?.verification.invocation_binding, duration, ready, guidance, onOpenEvidence: openEvidence, onEvidenceBlur, evidenceTriggerRef: triggerRef }),
+        h(RuntimeStudio, { key: `${props.sessionId}:${id ?? 'pending'}`, status, active, latest, lastReadAt, readingFailed, canRetry: live?.canRetry === true, running: runningCard, verdict: reviewVerdict, taskKind: manifest?.task_kind, recentRole: observedPhase?.role, terminalStatus: manifest?.status, reviewBinding: manifest?.verification.invocation_binding, reviewerStartupFailed: reviewerAppServerSpawnFailed(manifest), duration, ready, guidance, onOpenEvidence: openEvidence, onEvidenceBlur, evidenceTriggerRef: triggerRef }),
         ready && h('div', { className: 'run-collapsed-bar' },
           manifest.status === 'failed' && h('details', { className: 'run-studio-failure' },
             h('summary', null, '查看失败详情'),
