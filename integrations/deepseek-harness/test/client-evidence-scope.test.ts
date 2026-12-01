@@ -394,9 +394,16 @@ test('terminal guidance distinguishes review failure, unavailable evidence and a
   const run_id = 'dsh-runtime-00000000-0000-4000-8000-000000000001'
   const draw = (terminal: Record<string, unknown> | MissingEvidence) =>
     render('audit', changes, undefined, undefined, undefined, terminal)
-  const fail = draw({ status, run_id, verification: { verdict: 'FAIL', evidence_text: 'review basis' } })
-  assert.match(fail, /模型审查未通过/u)
-  assert.ok(fail.includes(run_id) && fail.includes('调用 ID：id') && fail.includes('review basis'))
+  for (const evidence_text of ['Review command could not start.', 'Review found an incorrect claim.']) {
+    const terminal = { status, run_id, verification: { verdict: 'FAIL', evidence_text } }
+    const before = JSON.stringify(terminal)
+    const fail = draw(terminal)
+    assert.match(fail, /未通过验收 · 查看审查详情/u)
+    assert.match(fail, /原始判决：FAIL/u)
+    assert.ok(fail.includes(run_id) && fail.includes('调用 ID：id') && fail.includes(evidence_text))
+    assert.doesNotMatch(fail, /模型审查未通过|审查未能完成|审查发现问题/u)
+    assert.equal(JSON.stringify(terminal), before, 'Rendering must not rewrite the original evidence')
+  }
   for (const [invocation_binding, text] of [
     ['missing', '缺少审查调用记录'], ['invalid', '审查调用证据未通过绑定校验'],
     ['matched', '现有证据无法形成有效的审查判决'], [undefined, '现有证据无法形成有效的审查判决'],
