@@ -685,7 +685,7 @@ window.__ModuleLoader__.load({
       if (manifest.task_kind !== 'repository_change') return null
       const { verdict, invocation_binding: binding } = manifest.verification
       if (verdict === 'FAIL' && manifest.status === 'failed') {
-        return '模型审查未通过。请先查看「审查与证据」中的审查原文，并核对「文件变更」。'
+        return '未通过验收 · 查看审查详情。请在「审查与证据」中查看原文，并核对「文件变更」。'
       }
       if (verdict !== 'UNAVAILABLE') return null
       const execution = reviewExecutionStatus(manifest)
