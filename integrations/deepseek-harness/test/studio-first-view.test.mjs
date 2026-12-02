@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { setImmediate } from 'node:timers/promises'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-const client = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8')
+const client = readFileSync(new URL('../src/client.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const end = "    return {\n      inject: ['slots'],"
 assert.equal(client.split(end).length, 2)
 const id = '11111111-2222-4333-8444-555555555555'
