@@ -49,7 +49,7 @@
     "test:tool": "tsc -p tsconfig.test.json && node .build/test/tool.test.js",
     "test:entry": "tsc -p tsconfig.test.json && node .build/test/entry.test.js",
     "test:api-agent-trace": "tsc -p tsconfig.test.json && node .build/test/api-agent-trace.test.js",
-    "test:client-evidence-scope": "tsc -p tsconfig.test.json && node .build/test/client-evidence-scope.test.js",
+    "test:client-evidence-scope": "tsc -p tsconfig.test.json && node --test .build/test/client-evidence-scope.test.js test/studio-first-view.test.mjs",
     "test:host-compat-report": "node test/host-compat-report.test.mjs",
     "test:check-evidence-home": "node test/check-evidence-home.test.mjs",
     "test:terminal-evidence": "tsc -p tsconfig.test.json && node .build/test/read-terminal-evidence.test.js && node test/evidence-route.test.mjs",

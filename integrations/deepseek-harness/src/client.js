@@ -1683,27 +1683,17 @@ window.__ModuleLoader__.load({
         artwork === null && art && h('p', { role: 'status' }, '角色素材无法显示，已使用默认外观。'))
     }
 
-    function RuntimeRunCard({ id, props }) {
-      const [state, setState] = React.useState('waiting')
-      const [open, setOpen] = React.useState(false)
-      const [tab, setTab] = React.useState('trajectory')
-      const [now, setNow] = React.useState(Date.now())
-      const [live, setLive] = React.useState(null)
-      const [activityFocused, setActivityFocused] = React.useState(false)
-      const [supplemental, setSupplemental] = React.useState(null)
-      const [historyExpanded, setHistoryExpanded] = React.useState(false)
-      const [previewExpanded, setPreviewExpanded] = React.useState(null)
-      const dialogRef = React.useRef(null)
-      const triggerRef = React.useRef(null)
-      const collapsedTriggerRef = React.useRef(null)
-      const lastTriggerRef = React.useRef(null)
-      const activityRef = React.useRef(null)
-      const retryRef = React.useRef(null)
-      const contentRef = React.useRef(null)
-      const start = props.phase === 'result' ? props.block?.callTime ?? props.block?.time : props.block?.time
-
-      React.useEffect(() => {
-        if (!id) return
+    const runtimeReaders = new Map()
+    function watchRuntimeEvidence(sessionId, id, listener) {
+      const key = JSON.stringify([sessionId, id])
+      let reader = runtimeReaders.get(key)
+      if (!reader) {
+        let state = 'waiting'
+        let live = null
+        const listeners = new Set()
+        const publish = (observed = false) => {
+          for (const notify of [...listeners]) notify(state, live, observed)
+        }
         const lifetime = new AbortController()
         let pending = false
         let done = false
@@ -1716,25 +1706,20 @@ window.__ModuleLoader__.load({
         const readFailed = (retryable, minimumDelay = 0) => {
           failures += 1
           retryNotBefore = Date.now() + minimumDelay
-          setLive(previous => ({ ...previous, readFailed: true, canRetry: retryable }))
+          live = { ...live, readFailed: true, canRetry: retryable }
+          publish()
           if (retryable && failures < 4) schedule(Math.max(3000 * 2 ** (failures - 1), minimumDelay))
-        }
-        const preserveActivityFocus = () => {
-          const detail = activityRef.current
-          const summary = detail?.querySelector('summary')
-          if (summary && document.activeElement !== summary && detail.contains(document.activeElement)) summary.focus()
         }
         const settle = terminal => {
           done = true
-          retryRef.current = null
-          preserveActivityFocus()
-          setState(terminal)
+          state = terminal
+          publish(true)
         }
         async function load() {
           if (pending || done || lifetime.signal.aborted) return
           pending = true
           try {
-            const query = new URLSearchParams({ sessionId: props.sessionId, childId: id })
+            const query = new URLSearchParams({ sessionId, childId: id })
             const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)])
             const response = await fetch(`api/dsh-runtime.evidence?${query}`, { signal })
             if (lifetime.signal.aborted) return
@@ -1757,15 +1742,15 @@ window.__ModuleLoader__.load({
             if (response.status === 200 && validEvidence(value)) {
               settle(value)
             } else if (response.status === 200 && value?.state?.phase === 'settled') {
-              setLive(previous => ({ ...previous, manifestAvailable: value.state.manifestAvailable }))
+              live = { ...live, manifestAvailable: value.state.manifestAvailable }
               settle(value.state.stopReason === 'aborted' ? 'aborted'
                 : value.state.stopReason === 'error' ? 'error' : 'ended')
             } else if (response.status === 202 && value?.state?.phase === 'running') {
               hasRunningState = true
-              preserveActivityFocus()
               failures = 0
               const lastReadAt = Date.now()
-              setLive({ progress: value.progress ?? {}, lastReadAt, readFailed: false })
+              live = { progress: value.progress ?? {}, lastReadAt, readFailed: false }
+              publish(true)
               schedule(3000)
             } else {
               readFailed(true)
@@ -1776,16 +1761,169 @@ window.__ModuleLoader__.load({
             pending = false
           }
         }
-        retryRef.current = () => {
-          if (pending || done) return
+        const retry = () => {
+          if (pending || done || lifetime.signal.aborted) return
           clearTimeout(timer)
           failures = 0
           const delay = retryNotBefore - Date.now()
           if (delay > 0) schedule(delay)
           else void load()
         }
-        void load()
-        return () => { lifetime.abort(); clearTimeout(timer); retryRef.current = null }
+        reader = {
+          listeners,
+          retry,
+          start: load,
+          deliver: notify => notify(state, live, false),
+          close: () => { lifetime.abort(); clearTimeout(timer) },
+        }
+        runtimeReaders.set(key, reader)
+      }
+      const start = reader.listeners.size === 0
+      reader.listeners.add(listener)
+      if (start) void reader.start()
+      else reader.deliver(listener)
+      return {
+        retry: reader.retry,
+        close: () => {
+          reader.listeners.delete(listener)
+          if (reader.listeners.size) return
+          reader.close()
+          if (runtimeReaders.get(key) === reader) runtimeReaders.delete(key)
+        },
+      }
+    }
+
+    const EMPTY_DOCK_READ = () => null
+    const EMPTY_DOCK_SUBSCRIBE = () => () => {}
+    const MAX_DOCK_TURNS = 12
+
+    // The Chat projection owns call pairing (including PTC children), even when its rows are folded.
+    function dockReceipt(rows) {
+      let newest
+      const queue = rows.map(row => row.root)
+      for (let i = 0; i < queue.length; i++) {
+        const block = queue[i]
+        if (!block) continue
+        for (const child of block.subCalls ?? []) queue.push(child)
+        if (block.kind !== 'tool-result' || block.name !== 'dsh_runtime' || block.isError !== false
+          || !Number.isSafeInteger(block.seq)) continue
+        const id = startedChild({ phase: 'result', block })
+        if (id && (!newest || block.seq > newest.seq)) newest = { id, seq: block.seq }
+      }
+      return newest?.id ?? null
+    }
+
+    function firstViewLabel(state, live) {
+      if (state === 'waiting') {
+        if (!live || live.readFailed) return '状态暂未确认'
+        const readAge = Date.now() - live.lastReadAt
+        if (!observedAt(live.lastReadAt) || readAge < 0 || readAge >= 15000) return '状态暂未确认'
+        const phase = live.progress?.phase
+        const stages = { worker: '执行阶段', reviewer: '审查阶段', inspector: '只读检查阶段' }
+        return phase && observedAt(phase.atMs) && Object.hasOwn(stages, phase.role)
+          && Object.hasOwn(progressAdapters, phase.adapter)
+          ? stages[phase.role] + ' · 可等待下一次状态更新' : '已读到运行状态 · 阶段暂未确认'
+      }
+      if (state === 'aborted') return '已取消 · 结果暂未确认'
+      if (state === 'error') return '运行失败 · 结果暂未确认'
+      if (state === 'ended') return '已结束 · 结果暂未确认'
+      const manifest = state?.manifest
+      if (reviewerAppServerSpawnFailed(manifest)) return '审查进程未能启动 · 请在工具卡查看详情'
+      if (manifest?.status === 'failed') return '运行失败 · 请在工具卡查看详情'
+      if (manifest?.status === 'completed') {
+        if (manifest.task_kind === 'repository_inspection'
+          || (manifest.task_kind === 'repository_change' && manifest.verification.verdict === 'PASS'
+            && manifest.verification.invocation_binding === 'matched')) {
+          return '已完成 · 无需操作'
+        }
+        return '已结束 · 请在工具卡确认验收结果'
+      }
+      return '已结束 · 结果暂未确认'
+    }
+
+    function RuntimeDockSummary({ sessionId, id, isLatestTurn }) {
+      const [view, setView] = React.useState(null)
+      const [, refresh] = React.useState(0)
+      React.useEffect(() => {
+        const reader = watchRuntimeEvidence(sessionId, id, (state, live) => setView({ state, live }))
+        return reader.close
+      }, [sessionId, id])
+      React.useEffect(() => {
+        if (view?.state !== 'waiting' || view.live?.readFailed || !observedAt(view.live?.lastReadAt)) return
+        const remaining = view.live.lastReadAt + 15000 - Date.now()
+        if (remaining <= 0) return
+        const stale = setTimeout(() => refresh(value => value + 1), remaining)
+        return () => clearTimeout(stale)
+      }, [view])
+      // A previously settled run must not reappear as the status of an unrelated later turn.
+      if (!isLatestTurn && (!view || view.state !== 'waiting' || !view.live?.lastReadAt)) return null
+      return h('div', {
+        'data-dsh-runtime-dock': '',
+        role: 'status',
+        style: { minWidth: 0, padding: '6px 12px', color: 'inherit', fontSize: 13,
+          lineHeight: 1.4, overflowWrap: 'anywhere' },
+      }, h('strong', null, 'AI 工作室'), ' · ', firstViewLabel(view?.state ?? 'waiting', view?.live))
+    }
+
+    function RuntimeDock({ sessionId, chatSource }) {
+      const chat = React.useSyncExternalStore(chatSource?.subscribe ?? EMPTY_DOCK_SUBSCRIBE,
+        chatSource?.getSnapshot ?? EMPTY_DOCK_READ)
+      const store = chat?.nodes
+      const turns = chat?.timeline?.turnOrder
+      const selector = React.useMemo(() => {
+        const sources = typeof store?.turnDataSource === 'function'
+          ? (turns?.slice(-MAX_DOCK_TURNS) ?? []).map(turn => store.turnDataSource(turn, 'tool-call')) : []
+        return {
+          subscribe(notify) {
+            const close = sources.map(source => source.subscribe(notify))
+            return () => close.forEach(dispose => dispose())
+          },
+          getSnapshot() {
+            for (let index = sources.length - 1; index >= 0; index--) {
+              const id = dockReceipt(sources[index].getSnapshot())
+              if (id) return JSON.stringify([id, index === sources.length - 1])
+            }
+            return null
+          },
+        }
+      }, [store, turns])
+      const selection = React.useSyncExternalStore(selector.subscribe, selector.getSnapshot)
+      if (!selection) return null
+      const [id, isLatestTurn] = JSON.parse(selection)
+      return h(RuntimeDockSummary, { key: JSON.stringify([sessionId, id]), sessionId, id, isLatestTurn })
+    }
+
+    function RuntimeRunCard({ id, props }) {
+      const [state, setState] = React.useState('waiting')
+      const [open, setOpen] = React.useState(false)
+      const [tab, setTab] = React.useState('trajectory')
+      const [now, setNow] = React.useState(Date.now())
+      const [live, setLive] = React.useState(null)
+      const [activityFocused, setActivityFocused] = React.useState(false)
+      const [supplemental, setSupplemental] = React.useState(null)
+      const [historyExpanded, setHistoryExpanded] = React.useState(false)
+      const [previewExpanded, setPreviewExpanded] = React.useState(null)
+      const dialogRef = React.useRef(null)
+      const triggerRef = React.useRef(null)
+      const collapsedTriggerRef = React.useRef(null)
+      const lastTriggerRef = React.useRef(null)
+      const activityRef = React.useRef(null)
+      const retryRef = React.useRef(null)
+      const contentRef = React.useRef(null)
+      const start = props.phase === 'result' ? props.block?.callTime ?? props.block?.time : props.block?.time
+
+      React.useEffect(() => {
+        if (!id) return
+        const reader = watchRuntimeEvidence(props.sessionId, id, (nextState, nextLive, observed) => {
+          const detail = activityRef.current
+          const summary = detail?.querySelector('summary')
+          if (observed && summary && document.activeElement !== summary && detail.contains(document.activeElement)) summary.focus()
+          if (nextState !== 'waiting') retryRef.current = null
+          setLive(nextLive)
+          setState(nextState)
+        })
+        retryRef.current = reader.retry
+        return () => { reader.close(); retryRef.current = null }
       }, [id, props.sessionId])
 
       React.useEffect(() => {
@@ -2018,6 +2156,16 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         ctx.slots.inject('tool.call.toolview', () => ctx.slots.register(
           { name: 'tool.call.toolview', key: 'dsh_runtime', locale: 'conversation' }, EvidenceRow))
+        // Optional Host service: keep the original tool view on clients without this rc.5 seat.
+        ctx.inject(['uiConversation', 'sessions'], child => {
+          child.slots.inject('conversation.input.dock', () => child.slots.register({
+            name: 'conversation.input.dock', id: 'dsh-runtime-studio', order: 90,
+            inject: sessionId => {
+              const binding = child.sessions.binding(sessionId)
+              return { chatSource: binding ? child.uiConversation.binding(binding).target?.('chat') : null }
+            },
+          }, RuntimeDock))
+        })
         ctx.inject(['configForms'], child => {
           const form = child.configForms.get('dsh-runtime-standalone')
           const mirror = child.configForms.describe()
