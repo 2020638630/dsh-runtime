@@ -1,3 +1,4 @@
+import { observeHostChild } from './host-child-observation.ts'
 import { withSettlementFacts, type SettlementFacts } from './settlement-facts.ts'
 import { publicPreviews, PublicPreviewDecoder } from './public-preview.ts'
 /**
@@ -611,6 +612,7 @@ async function createDshRuntimeRun(
     return outcome
   })
 
+  if (activityIdentity) observeHostChild(activityIdentity, child.done)
   return subprocessRunHandle({
     id: childId,
     result,

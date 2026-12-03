@@ -1541,7 +1541,7 @@ window.__ModuleLoader__.load({
       return art && art.file === file ? art : null
     }
 
-    function RuntimeStudio({ status, active, latest, lastReadAt, readingFailed, canRetry, running, verdict, taskKind, recentRole, terminalStatus, reviewBinding, reviewerStartupFailed, duration, ready, guidance, onOpenEvidence, onEvidenceBlur, evidenceTriggerRef }) {
+    function RuntimeStudio({ status, active, latest, lastReadAt, readingFailed, hostUnconfirmed, canRetry, running, verdict, taskKind, recentRole, terminalStatus, reviewBinding, reviewerStartupFailed, duration, ready, guidance, onOpenEvidence, onEvidenceBlur, evidenceTriggerRef }) {
       const [paused, setPaused] = React.useState(false)
       const [selected, setSelected] = React.useState(null)
       const [failedUrl, setFailedUrl] = React.useState(null)
@@ -1560,7 +1560,7 @@ window.__ModuleLoader__.load({
       const terminalKind = !running && terminalStatus === 'failed' ? 'failure'
         : !running && terminalStatus === 'completed' && verdict === 'PASS' && reviewBinding === 'matched' ? 'success' : null
       const readAge = Date.now() - lastReadAt
-      const stateReadFresh = running && !readingFailed && observedAt(lastReadAt) && readAge >= 0 && readAge < 15000
+      const stateReadFresh = running && !hostUnconfirmed && !readingFailed && observedAt(lastReadAt) && readAge >= 0 && readAge < 15000
       // The parent supplies a validated phase. A retained phase after a failed/stale read is historical only.
       const recordedRole = Object.hasOwn(roleActivity, active?.role) ? active.role
         : Object.hasOwn(roleActivity, recentRole) ? recentRole : null
@@ -1570,6 +1570,7 @@ window.__ModuleLoader__.load({
       const currentLabel = current ? `${stageNames[current.role]} · 已派发 ${roleActivity[current.role].name} · ${progressAdapters[current.adapter]}` : null
       const activityLabel = current && latest ? '已观测到本阶段活动 · 不代表命令仍在执行' : '仅确认派发 · 暂无可显示的新活动；不据此判断卡死'
       const observationLabel = !running ? '已结束 · 无当前执行角色' : readingFailed ? '状态读取失败 · 当前阶段暂未获取'
+        : hostUnconfirmed ? '只读到历史记录 · 当前状态暂未确认'
         : !stateReadFresh ? '当前阶段暂未获取 · 等待新的状态观测' : '当前阶段暂未获取'
       const resultLabel = terminalStatus ? status : status === '已取消' ? '已取消（终态清单不可用）' : '暂未获取（终态清单不可用）'
       // Last observed identity is context only, never a current execution/success claim.
@@ -1585,7 +1586,7 @@ window.__ModuleLoader__.load({
       const art = useStudioImage(artSlot ? files[artSlot] : null)
       const artwork = art?.url && art.url !== failedUrl ? art : null
       const terminalArt = terminalKind ? artwork : null
-      const statusTone = running ? 'running'
+      const statusTone = running && !hostUnconfirmed ? 'running'
         : terminalStatus === 'failed' ? 'failed'
         : terminalStatus === 'completed' ? 'completed' : 'neutral'
       const statusIconPath = statusTone === 'completed' ? 'M3.5 9.5l3.5 3.5 7.5-8'
@@ -1597,7 +1598,9 @@ window.__ModuleLoader__.load({
         : terminalKind === 'failure' ? '任务失败 · 不代表模型审查 FAIL'
         : `任务结果：${resultLabel}`
       // Suggestions only: polling and role observation do not tell us whether a tool is still active.
-      const next = running ? readingFailed
+      const next = running ? hostUnconfirmed
+        ? { kind: 'check', text: '当前状态暂未确认 · 可查看最近活动' }
+        : readingFailed
         ? { kind: 'check', text: canRetry ? '打开「查看最近活动」重新读取' : '暂时读不到状态，请查看最近活动' }
         : { kind: 'wait', text: '可等待下一次状态更新' }
         : !ready ? { kind: 'check', text: '结果暂未确认 · 查看证据状态' }
@@ -1749,7 +1752,7 @@ window.__ModuleLoader__.load({
               hasRunningState = true
               failures = 0
               const lastReadAt = Date.now()
-              live = { progress: value.progress ?? {}, lastReadAt, readFailed: false }
+              live = { progress: value.progress ?? {}, lastReadAt, readFailed: false, hostUnconfirmed: value.observedByHost === false }
               publish(true)
               schedule(3000)
             } else {
@@ -1815,6 +1818,7 @@ window.__ModuleLoader__.load({
 
     function firstViewLabel(state, live) {
       if (state === 'waiting') {
+        if (live?.hostUnconfirmed) return '状态暂未确认 · 仅有历史记录'
         if (!live || live.readFailed) return '状态暂未确认'
         const readAge = Date.now() - live.lastReadAt
         if (!observedAt(live.lastReadAt) || readAge < 0 || readAge >= 15000) return '状态暂未确认'
@@ -1951,19 +1955,20 @@ window.__ModuleLoader__.load({
       const attributionKnown = scope?.change_attribution === 'not_established_shared_workspace'
       const guidance = failureGuidance(state, manifest)
       const runningCard = state === 'waiting'
+      const hostUnconfirmed = runningCard && live?.hostUnconfirmed === true
       const readingFailed = runningCard && live?.readFailed === true
       const lastReadAt = live?.lastReadAt
       const phase = live?.progress?.phase
       const observedPhase = phase && observedAt(phase.atMs) && Object.hasOwn(roleActivity, phase.role)
         && Object.hasOwn(progressAdapters, phase.adapter) ? phase : null
-      const active = runningCard ? observedPhase : null
-      const latest = runningCard ? liveActivity(live?.progress, active) : null
+      const active = runningCard && !hostUnconfirmed ? observedPhase : null
+      const latest = runningCard && !hostUnconfirmed ? liveActivity(live?.progress, active) : null
       const status = ready ? labelFor(runStatuses, manifest.status)
-        : runningCard ? readingFailed ? '读取状态失败' : lastReadAt ? '运行中'
+        : runningCard ? hostUnconfirmed ? '状态暂未确认' : readingFailed ? '读取状态失败' : lastReadAt ? '运行中'
           : id ? '等待运行状态' : props.phase === 'result' ? '启动状态未知' : '等待启动确认'
           : labelFor({ aborted: '已取消', error: '运行失败', ended: '已结束' }, state)
       const elapsedTo = readingFailed ? lastReadAt : now
-      const duration = ready ? manifest.duration_ms : id && runningCard && Number.isFinite(start) && Number.isFinite(elapsedTo)
+      const duration = ready ? manifest.duration_ms : id && runningCard && !hostUnconfirmed && Number.isFinite(start) && Number.isFinite(elapsedTo)
         ? Math.max(0, elapsedTo - start) : null
       const showActivity = !!id
       const reviewVerdict = manifest?.task_kind === 'repository_inspection' ? '不适用'
@@ -2059,7 +2064,7 @@ window.__ModuleLoader__.load({
         ['追加复核', extra[0], extra[1], 'audit'],
         ['证据缺口', gaps.length ? `${gaps.length} 项限制或待核对` : '已读取终态清单', gaps.length ? gaps.slice(0, 2).join('；') : '清单可读不代表全部原始材料已独立核验。', 'audit'],
       ]
-      const cardStatusTone = runningCard ? 'running'
+      const cardStatusTone = runningCard && !hostUnconfirmed ? 'running'
         : manifest?.status === 'failed' ? 'failed'
         : manifest?.status === 'completed' ? 'completed' : 'neutral'
       const onEvidenceBlur = event => {
@@ -2074,7 +2079,7 @@ window.__ModuleLoader__.load({
       }
       return h('div', { 'data-tool': 'dsh_runtime', 'data-status': cardStatusTone, className: 'dsh-runtime-card' },
         h('style', null, activityCss),
-        h(RuntimeStudio, { key: `${props.sessionId}:${id ?? 'pending'}`, status, active, latest, lastReadAt, readingFailed, canRetry: live?.canRetry === true, running: runningCard, verdict: reviewVerdict, taskKind: manifest?.task_kind, recentRole: observedPhase?.role, terminalStatus: manifest?.status, reviewBinding: manifest?.verification.invocation_binding, reviewerStartupFailed: reviewerAppServerSpawnFailed(manifest), duration, ready, guidance, onOpenEvidence: openEvidence, onEvidenceBlur, evidenceTriggerRef: triggerRef }),
+        h(RuntimeStudio, { key: `${props.sessionId}:${id ?? 'pending'}`, status, active, latest, lastReadAt, readingFailed, hostUnconfirmed, canRetry: live?.canRetry === true, running: runningCard, verdict: reviewVerdict, taskKind: manifest?.task_kind, recentRole: observedPhase?.role, terminalStatus: manifest?.status, reviewBinding: manifest?.verification.invocation_binding, reviewerStartupFailed: reviewerAppServerSpawnFailed(manifest), duration, ready, guidance, onOpenEvidence: openEvidence, onEvidenceBlur, evidenceTriggerRef: triggerRef }),
         ready && h('div', { className: 'run-collapsed-bar' },
           manifest.status === 'failed' && h('details', { className: 'run-studio-failure' },
             h('summary', null, '查看失败详情'),
@@ -2099,7 +2104,7 @@ window.__ModuleLoader__.load({
           lastReadAt && h('p', null, '状态最后成功读取时间 ', clockTime(lastReadAt)),
           readingFailed && h('p', null, '状态未更新。重连只能补回活动窗口内仍保留的记录。'),
           readingFailed && live.canRetry && h('button', { type: 'button', style: runButton, onClick: () => retryRef.current?.() }, '重新读取'),
-          h('p', { className: 'run-meta' }, '运行中观察 · 正式结论以终态证据为准。'))
+          h('p', { className: 'run-meta' }, hostUnconfirmed ? '只有历史记录，无法确认任务是否仍在运行。' : '运行中观察 · 正式结论以终态证据为准。'))
           : h('p', null, '活动观察已结束。历史仅在当前 Host 的有限窗口内保留。'),
         h(ActivityHistory, { key: id, sessionId: props.sessionId, childId: id, enabled: historyExpanded, ended: !runningCard })),
         id && h('details', { className: 'run-detail', key: `public-preview-${props.sessionId}-${id}`,

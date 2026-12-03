@@ -34,6 +34,7 @@ test('first view drops stale/unread roles and requires bound PASS for a normal c
   const live = { progress: { phase: { role: 'reviewer', adapter: 'codex', atMs: now - 10 } },
     lastReadAt: now }
   assert.match(firstViewLabel('waiting', live), /^审查阶段/)
+  assert.equal(firstViewLabel('waiting', { ...live, hostUnconfirmed: true }), '状态暂未确认 · 仅有历史记录')
   assert.equal(firstViewLabel('waiting', { ...live, readFailed: true }), '状态暂未确认')
   assert.equal(firstViewLabel('waiting', { ...live, lastReadAt: now - 15001 }), '状态暂未确认')
   assert.match(firstViewLabel('error', live), /结果暂未确认/)
