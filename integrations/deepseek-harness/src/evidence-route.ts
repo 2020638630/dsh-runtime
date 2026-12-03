@@ -1,3 +1,4 @@
+import { hasObservedHostChild } from './runtime/host-child-observation.ts'
 import { ownsExternalChild } from './catalog-ownership.ts'
 import { publicPreviews } from './runtime/public-preview.ts'
 /** Authenticated Web read of one parent-owned external Runtime run. */
@@ -81,8 +82,10 @@ export function registerRuntimeEvidenceRoute(ctx: Context, evidenceRoot: string)
         if (evidence === null) {
           const state = await readTerminalRunState(coordinates)
           if (state === null) return new Response('Runtime evidence not found.', { status: 404 })
-          const progress = state.phase === 'running' ? await readLiveProgress(coordinates) : undefined
-          return Response.json({ state, progress }, { status: state.phase === 'running' ? 202 : 200,
+          const running = state.phase === 'running'
+          const progress = running && hasObservedHostChild(coordinates) ? await readLiveProgress(coordinates) : undefined
+          const observedByHost = running ? hasObservedHostChild(coordinates) : undefined
+          return Response.json({ state, observedByHost, progress: observedByHost ? progress : undefined }, { status: running ? 202 : 200,
             headers: { 'cache-control': 'no-store' } })
         }
         return Response.json(evidence, { headers: { 'cache-control': 'no-store' } })

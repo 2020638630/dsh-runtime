@@ -1,3 +1,4 @@
+import { hasObservedHostChild } from '../src/runtime/host-child-observation.ts'
 import { createRequire } from 'node:module'
 import { publicPreviews, PUBLIC_PREVIEW_PREFIX } from '../src/runtime/public-preview.ts'
 import assert from 'node:assert/strict'
@@ -31,6 +32,8 @@ test('the production run transport drains stderr EOF and leaves stdout settlemen
   const { root, workspace, evidence } = fixture(t)
   let identity!: { runId: string; workspaceId: string; evidenceRoot: string }
   let endAt = 0
+  let allowExit!: () => void
+  const mayExit = new Promise<void>(resolve => { allowExit = resolve })
   const launch = (spec: SubprocessSpawnSpec) => {
     const stdin = new PassThrough(), stdout = new PassThrough(), stderr = new PassThrough()
     const env = spec.env as Record<string, string>
@@ -46,7 +49,7 @@ test('the production run transport drains stderr EOF and leaves stdout settlemen
       frame(row)
       stderr.write(ACTIVITY_PREFIX + '{"private":"SECRET",bad}\nordinary diagnostic\n')
       stdout.end(JSON.stringify(terminal) + '\n')
-      exited({ exitCode: 0 })
+      void mayExit.then(() => exited({ exitCode: 0 }))
       setTimeout(() => {
         frame({ ...row, seq: 2, kind: 'tool', status: 'completed', tool: 'commandExecution' })
         frame({ ...row, seq: 3, kind: 'invocation', status: 'returned' })
@@ -58,7 +61,10 @@ test('the production run transport drains stderr EOF and leaves stdout settlemen
   }
   const run = await startDshRuntimeRun(request(), { cwd: workspace, workspaceId: 'parent-session', taskKind: 'repository_inspection',
     runtimeRoot: root, python: 'fixture', env: {}, evidenceRoot: evidence, disposeGraceMs: 500, spawn: launch })
+  assert.equal(hasObservedHostChild(identity), true)
+  allowExit()
   const result = await run.result
+  assert.equal(hasObservedHostChild(identity), false)
   const history = activityHistories.read(identity) as { events: unknown[]; closed: boolean; gaps: string[] }
   assert.equal(result.stopReason, 'completed')
   assert.equal(result.output[0]?.type, 'text')

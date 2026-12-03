@@ -1,3 +1,4 @@
+import { observeHostChild } from '../.build/src/runtime/host-child-observation.js'
 import { publicPreviews } from '../.build/src/runtime/public-preview.js'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -361,9 +362,21 @@ test('live progress shows the active phase and only safe recent activity to the 
   registerRuntimeEvidenceRoute(ctx, base)
   const url = 'http://localhost/api/dsh-runtime.evidence?childId=' + childId + '&sessionId='
   assert.equal((await handler(new Request(url + 'unrelated'))).status, 404)
+  const coordinates = { evidenceRoot: base, runId, workspaceId }
+  const savedOnly = await handler(new Request(url + workspaceId))
+  assert.equal(savedOnly.status, 202)
+  const stale = await savedOnly.json()
+  assert.equal(stale.observedByHost, false)
+  assert.equal(stale.progress, undefined)
+  let exit
+  const done = new Promise(resolve => { exit = resolve })
+  observeHostChild({ ...coordinates, workspaceId: 'other-parent' }, done)
+  assert.equal((await (await handler(new Request(url + workspaceId))).json()).observedByHost, false)
+  observeHostChild(coordinates, done)
   const response = await handler(new Request(url + workspaceId))
   assert.equal(response.status, 202)
   const payload = await response.json()
+  assert.equal(payload.observedByHost, true)
   assert.deepEqual(payload.progress, {
     phase: { role: 'worker', adapter: 'codebuddy', atMs: started },
     activity: { adapter: 'codebuddy', kind: 'tool', tool: 'Edit', status: 'completed', atMs: started + 1000 },
@@ -381,6 +394,10 @@ test('live progress shows the active phase and only safe recent activity to the 
     phase: { role: 'reviewer', adapter: 'codex', atMs: started + 2000 },
     activity: { adapter: 'codex', kind: 'tool', tool: 'commandExecution', status: 'called', atMs: started + 3000 },
   })
+  exit()
+  const noLongerOwned = await (await handler(new Request(url + workspaceId))).json()
+  assert.equal(noLongerOwned.observedByHost, false)
+  assert.equal(noLongerOwned.progress, undefined)
   writeFileSync(join(runDir, 'run-state.json'), JSON.stringify({
     ...identity, phase: 'settled', stop_reason: 'aborted',
   }))
